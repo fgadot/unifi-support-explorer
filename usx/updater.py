@@ -331,4 +331,6 @@ def restart_process():
     sys.stderr.flush()
     if launcher and os.path.exists(launcher):
         os.execv(launcher, [launcher] + args)
-    os.execv(sys.executable, [sys.executable, '-m', 'usx'] + args)
+    os.execv(sys.executable, [sys.executable, '-c',
+                              'import sys; sys.path.insert(0, sys.argv.pop(1)); from usx.__main__ import main; sys.exit(main())',
+                              APP_ROOT] + args)

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.2] - 2026-12-18
+
+- Launchers (installer, `usx-run`, Docker) now always run their own copy of the app: starting `usx` from a folder
+  that contains another `usx` package (such as a clone of this repository) no longer runs that copy instead.
+
 ## [1.0.1] - 2026-12-18
 
 - Update checks now work on Pythons that ship without root certificates (the python.org builds for macOS):

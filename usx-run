@@ -12,4 +12,4 @@ if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>
 fi
 # USX_LAUNCHER lets the built-in updater restart the app through this script
 export USX_LAUNCHER="$DIR/usx-run"
-PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m usx "$@"
+exec "$PY" -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from usx.__main__ import main; sys.exit(main())' "$DIR" "$@"

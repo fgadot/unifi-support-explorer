@@ -27,6 +27,7 @@ app = IMAGE_APP
 if version(installed) and version(installed) > (version(IMAGE_APP) or (0, 0, 0)):
     app = os.path.realpath(installed)
 
-os.environ['PYTHONPATH'] = app
+os.environ['PYTHONPATH'] = app                                # also seen by the parser worker processes
 os.environ['USX_LAUNCHER'] = os.path.abspath(__file__)      # the updater restarts through this script
-os.execv(sys.executable, [sys.executable, '-m', 'usx'] + (sys.argv[1:] or ['serve']))
+boot = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from usx.__main__ import main; sys.exit(main())'
+os.execv(sys.executable, [sys.executable, '-c', boot, app] + (sys.argv[1:] or ['serve']))

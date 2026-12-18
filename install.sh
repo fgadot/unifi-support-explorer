@@ -91,7 +91,8 @@ PY="$PY"
 [ -x "\$PY" ] || PY="\$(command -v python3)"
 export USX_INSTALL_ROOT="$ROOT"
 export USX_LAUNCHER="$BIN_DIR/usx"
-PYTHONPATH="$ROOT/current\${PYTHONPATH:+:\$PYTHONPATH}" exec "\$PY" -m usx "\$@"
+# put the installed app first on the import path (python -m would let a ./usx folder in the cwd win)
+exec "\$PY" -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from usx.__main__ import main; sys.exit(main())' "$ROOT/current" "\$@"
 EOF
 chmod +x "$BIN_DIR/usx"
 
