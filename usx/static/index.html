@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UniFi Support Explorer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23338ced'/%3E%3Cpath d='M9 9h14M9 15h10M9 21h14' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="shell">
+  <aside id="side">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M9 9h14M9 15h10M9 21h14" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+      <div><div class="brand-name">Support Explorer</div><div class="brand-sub">UniFi support bundles</div></div>
+    </div>
+    <a id="bundle-chip" class="bundle-chip" href="#/bundles" title="Switch or open a bundle">
+      <span class="bc-label">Bundle</span>
+      <span id="bundle-name" class="bc-name">—</span>
+      <span id="bundle-when" class="bc-when"></span>
+    </a>
+    <nav id="nav">
+      <a href="#/overview" data-view="overview"><span class="ico" data-ico="overview"></span>Overview</a>
+      <a href="#/devices" data-view="devices"><span class="ico" data-ico="devices"></span>Devices</a>
+      <a href="#/logs" data-view="logs"><span class="ico" data-ico="logs"></span>Log search</a>
+      <a href="#/insights" data-view="insights"><span class="ico" data-ico="insights"></span>Insights</a>
+      <a href="#/files" data-view="files"><span class="ico" data-ico="files"></span>Files</a>
+      <a href="#/bundles" data-view="bundles"><span class="ico" data-ico="bundles"></span>Bundles</a>
+    </nav>
+    <div class="side-foot">
+      <label class="field-label" for="tz-select">Show times in</label>
+      <select id="tz-select"></select>
+      <button id="theme-toggle" class="btn ghost small" type="button">Light theme</button>
+      <a id="version-line" class="version-line" href="#/updates" title="Version and updates"></a>
+      <div class="kbd-hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close</div>
+    </div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="tooltip" role="tooltip" hidden></div>
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unifi-support-explorer"
+dynamic = ["version"]
+description = "Read, index and search UniFi OS support files by device and by log — a local web app with no dependencies."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "fgadot" }]
+keywords = ["unifi", "ubiquiti", "support", "logs", "protect", "access", "troubleshooting"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Environment :: Web Environment",
+  "Topic :: System :: Logging",
+  "Topic :: System :: Networking :: Monitoring",
+]
+
+[project.urls]
+Homepage = "https://github.com/fgadot/unifi-support-explorer"
+Releases = "https://github.com/fgadot/unifi-support-explorer/releases"
+Issues = "https://github.com/fgadot/unifi-support-explorer/issues"
+
+[project.scripts]
+usx = "usx.__main__:main"
+
+[tool.setuptools]
+packages = ["usx"]
+
+[tool.setuptools.package-data]
+usx = ["static/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "usx.__version__" }

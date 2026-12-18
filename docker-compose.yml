@@ -1,0 +1,17 @@
+# docker compose up -d     then open http://localhost:8765
+services:
+  usx:
+    image: ghcr.io/fgadot/unifi-support-explorer:latest
+    # build: .                       # build from this checkout instead of pulling
+    container_name: unifi-support-explorer
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"        # local only; remove 127.0.0.1: to reach it from other machines
+    volumes:
+      - usx-cache:/cache                         # indexes, uploads, settings, self-updates
+      - ${HOME}/Downloads:/bundles:ro            # where your support-XXXX-….tgz files are
+    # environment:
+    #   USX_ALLOWED_HOSTS: "nas.local,192.0.2.10"  # host names used to open the UI, when not localhost
+
+volumes:
+  usx-cache:

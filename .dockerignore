@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+**/__pycache__
+tests
+dist
+build
+*.md
+docker-compose.yml
+install.sh
+usx-run

@@ -1,0 +1,18 @@
+# Changelog
+
+## [1.0.0] - 2026-12-18
+
+First public release.
+
+- Reads a UniFi OS support file completely, from a folder or straight from the `.tgz`: nested camera and Access
+  device archives, zips inside zips, gzip / zstd / xz / bz2, NUL-padded ring-buffer logs.
+- Understands about fifteen timestamp formats and normalises everything to UTC; decides per device whether lines
+  without an offset were written in UTC or local time; infers missing years; flags unset device clocks.
+- Device registry merged from Protect, Access, UniFi OS discovery, ARP and per-device support files, with a timeline
+  of every log line that mentions each device.
+- Full-text log search over all records with time / severity / source / file / device filters, histogram zoom and
+  surrounding context.
+- Insights: recurring error patterns with trends, crash and panic dumps.
+- File browser with a virtual-scrolling viewer, JSON tree, hex view and find-in-file.
+- Install with a one-line script, pip / pipx, or Docker; checks GitHub for new releases and can install them by
+  itself.

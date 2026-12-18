@@ -1,0 +1,15 @@
+#!/bin/bash
+# UniFi Support Explorer launcher — works from any directory.
+#   ./usx-run ~/Downloads/support-ABCD-1797557845000        index (first time) and open the browser
+#   ./usx-run ~/Downloads/support-ABCD-1797557845000.tgz    a .tgz works too
+#   ./usx-run                                                open the UI on bundles already indexed
+#   ./usx-run list | index BUNDLE [--reindex] | serve [--port N]
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="${PYTHON:-python3}"
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+  echo "Python 3.10 or newer is required (found: $("$PY" --version 2>&1))." >&2
+  exit 1
+fi
+# USX_LAUNCHER lets the built-in updater restart the app through this script
+export USX_LAUNCHER="$DIR/usx-run"
+PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m usx "$@"
