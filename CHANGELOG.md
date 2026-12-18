@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.1] - 2026-12-18
+
+- Update checks now work on Pythons that ship without root certificates (the python.org builds for macOS):
+  when the default trust store cannot verify GitHub, the operating system's CA bundle is used instead.
+  Certificates are always verified.
+
 ## [1.0.0] - 2026-12-18
 
 First public release.

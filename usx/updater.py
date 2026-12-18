@@ -19,12 +19,14 @@ import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 from . import GITHUB_REPO, __version__
@@ -64,10 +66,40 @@ def install_mode() -> str:
     return 'manual'
 
 
+CA_BUNDLES = ['/etc/ssl/cert.pem', '/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt',
+              '/opt/homebrew/etc/ca-certificates/cert.pem', '/usr/local/etc/ca-certificates/cert.pem',
+              '/opt/homebrew/etc/openssl@3/cert.pem', '/usr/local/etc/openssl@3/cert.pem']
+
+
+def _ssl_contexts():
+    """Default trust store first; then the OS bundle, for Pythons that ship without one (python.org builds on
+    macOS until 'Install Certificates' is run). Certificates are always verified."""
+    yield None
+    try:
+        import certifi  # type: ignore
+        yield ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    for path in CA_BUNDLES:
+        if os.path.exists(path):
+            try:
+                yield ssl.create_default_context(cafile=path)
+            except (OSError, ssl.SSLError):
+                continue
+
+
 def _get(url: str, accept='application/vnd.github+json', timeout=20) -> bytes:
     req = urllib.request.Request(url, headers={'User-Agent': f'unifi-support-explorer/{__version__}', 'Accept': accept})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    last = None
+    for ctx in _ssl_contexts():
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+                return r.read()
+        except urllib.error.URLError as e:
+            if not isinstance(getattr(e, 'reason', None), ssl.SSLCertVerificationError):
+                raise
+            last = e
+    raise last
 
 
 def fetch_latest() -> dict:
