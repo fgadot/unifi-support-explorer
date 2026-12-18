@@ -128,6 +128,11 @@ class Updater:
         self.state = 'idle'                    # idle | checking | installing | restarting | failed
         self.message = ''
         self.settings = self._load()
+        # the last answer from GitHub survives restarts, so the UI knows right away whether it is up to date
+        cached = self.settings.get('last_result') or {}
+        if cached.get('latest') and cached.get('checked'):
+            self.latest = cached['latest']
+            self.last_check = float(cached['checked'])
 
     # ------------------------------------------------------------------ settings
     def _load(self) -> dict:
@@ -179,6 +184,10 @@ class Updater:
             try:
                 self.latest = fetch_latest()
                 self.last_check = time.time()
+                try:
+                    self.save_settings(last_result={'latest': self.latest, 'checked': self.last_check})
+                except OSError:
+                    pass
             except Exception as e:  # offline, rate-limited, no release yet
                 self.error = f'update check failed: {e}'
                 self.last_check = time.time()

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.3] - 2026-12-18
+
+- The Updates page shows "up to date" straight after an update restart (the last check result is remembered).
+
 ## [1.0.2] - 2026-12-18
 
 - Launchers (installer, `usx-run`, Docker) now always run their own copy of the app: starting `usx` from a folder

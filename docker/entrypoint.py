@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-IMAGE_APP = '/opt/usx/app'
+IMAGE_APP = os.environ.get('USX_IMAGE_APP', '/opt/usx/app')
 ROOT = os.environ.setdefault('USX_INSTALL_ROOT', '/cache/app')
 
 
