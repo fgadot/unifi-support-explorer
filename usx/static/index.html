@@ -19,10 +19,12 @@
       <span id="bundle-name" class="bc-name">—</span>
       <span id="bundle-when" class="bc-when"></span>
     </a>
+    <button id="upload-btn" class="btn small upload-btn" type="button" title="Upload a support file (.tgz, .zip …) — or drop it anywhere on the page"><span class="ico" data-ico="upload"></span>Upload support file</button>
     <nav id="nav">
       <a href="#/overview" data-view="overview"><span class="ico" data-ico="overview"></span>Overview</a>
       <a href="#/devices" data-view="devices"><span class="ico" data-ico="devices"></span>Devices</a>
       <a href="#/logs" data-view="logs"><span class="ico" data-ico="logs"></span>Log search</a>
+      <a href="#/access" data-view="access"><span class="ico" data-ico="doors"></span>Doors &amp; gates</a>
       <a href="#/insights" data-view="insights"><span class="ico" data-ico="insights"></span>Insights</a>
       <a href="#/files" data-view="files"><span class="ico" data-ico="files"></span>Files</a>
       <a href="#/bundles" data-view="bundles"><span class="ico" data-ico="bundles"></span>Bundles</a>
@@ -30,6 +32,8 @@
     <div class="side-foot">
       <label class="field-label" for="tz-select">Show times in</label>
       <select id="tz-select"></select>
+      <label class="check" title="UniFi masks names in support files. Replace them with the real names the bundle holds elsewhere (matched by user ID).">
+        <input id="unmask-toggle" type="checkbox" checked> Show real names</label>
       <button id="theme-toggle" class="btn ghost small" type="button">Light theme</button>
       <a id="version-line" class="version-line" href="#/updates" title="Version and updates"></a>
       <div class="kbd-hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close</div>

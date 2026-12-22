@@ -37,7 +37,7 @@ docker run -d --name unifi-support-explorer --restart unless-stopped \
 ```
 
 Open <http://localhost:8765>. Support files in the mounted folder are listed on the **Bundles** page, or drag a
-`.tgz` onto that page to upload it. A ready-made [`docker-compose.yml`](docker-compose.yml) is included:
+`.tgz` anywhere on the page (or use **Upload support file** in the sidebar) to upload it. A ready-made [`docker-compose.yml`](docker-compose.yml) is included:
 `docker compose up -d`. Images are built for `amd64` and `arm64`. To reach the UI from other machines, publish the
 port without `127.0.0.1:` and set `USX_ALLOWED_HOSTS` to the host names you will type (or `*`).
 
@@ -74,12 +74,22 @@ support files are never modified.
 | **Devices** | Every device in the bundle, merged by MAC from Protect, Access, UniFi OS discovery, ARP and the per-device support files |
 | **Device page** | Timeline of every log line that mentions the device (MAC in any notation, Protect/Access IDs, IP, optionally names), merged with the device's own support file; its files, recurring errors and raw properties |
 | **Log search** | Full-text search over every record on one timeline: time range, severity, source, file and device filters, a zoomable histogram, surrounding lines for any record |
+| **Doors & gates** | Who was let in or refused, how (plate, card, PIN, face, app, exit button, remote) and where — with what the hubs did about it: unlock commands, gate operator / lock / AUX relay pulses, sensors, buttons, intercom calls and camera automations. Type a time to see what happened around it; click an event for its raw log lines and its whole cause → effect chain |
 | **Insights** | Recurring errors grouped by message pattern (numbers, MACs, IPs and IDs folded together) with a 30-day trend; every crash, panic and stack dump |
 | **Files** | Everything in the bundle with archives opened in place: a virtual-scrolling viewer for million-line logs, JSON tree, hex view, find-in-file, download |
 
 Search syntax: `word other` (both), `"exact phrase"`, `disconn*` (prefix), `a OR b`, `-word` (exclude). Punctuated
 terms such as `192.0.2.17`, `F0:9F:C2:A1:B2:C3` or `ubnt_avclient` match exactly, so `.17` does not match `.176`.
 `fts: …` passes a raw SQLite FTS5 expression. Keys: `/` search, `j`/`k` move, `Esc` closes the context panel.
+
+### Names in support files
+
+UniFi masks people's names when it writes a support file (`Jord***well`). Some files in the bundle still hold them in
+clear text: a user sync report, the intercom directory and the list of users who signed in to UniFi OS. The app
+matches those to the people in the logs by user id, or by a masked spelling that fits exactly one person, and shows
+the real name (underlined; the masked original is in the tooltip). Names that appear nowhere in clear text, often
+visitors, stay masked. Turn this off with **Show real names** in the sidebar. License plates, card numbers and PIN
+entries are not masked by UniFi and are always shown as logged.
 
 ## Updates
 
@@ -131,7 +141,7 @@ From a terminal: `usx update`. Turn checks off on the Updates page or with `USX_
 ## Develop
 
 ```bash
-python3 -m unittest discover -s tests     # 48 tests, no dependencies
+python3 -m unittest discover -s tests     # 51 tests, no dependencies
 ./usx-run serve                           # run from the checkout
 ```
 
@@ -144,6 +154,8 @@ usx/
   indexer.py   builds the SQLite index (FTS5 full-text + per-record metadata)
   store.py     queries used by the API
   server.py    local HTTP server + JSON API
+  access.py    doors & gates events: access decisions, hub I/O, calls, automations, cause -> effect links
+  names.py     real names the bundle still holds in clear text, matched to masked ones
   updater.py   checks GitHub releases and installs new versions
   static/      the single-page UI (no dependencies)
 ```

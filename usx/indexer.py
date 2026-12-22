@@ -359,6 +359,13 @@ def index_bundle(source: str, cache_root: str | None = None, workers: int | None
         shutil.rmtree(out_dir)
     os.rename(build_dir, out_dir)
     # blob paths are relative, so the moved cache keeps working
+    pr.phase('doors & gates events')
+    try:
+        from . import access as A
+        from .store import Bundle
+        A.ensure(Bundle(out_dir), log)
+    except Exception as e:  # the log index is usable even if this step fails
+        log(f'access events skipped: {e}')
     pr.phase('done', seconds=round(time.time() - t_start, 1), records=nrec)
     return out_dir
 

@@ -74,6 +74,33 @@ class Bundle:
         self.ts_min = int(self.meta['ts_min']) if self.meta.get('ts_min') not in (None, 'None') else None
         self.ts_max = int(self.meta['ts_max']) if self.meta.get('ts_max') not in (None, 'None') else None
 
+    # ------------------------------------------------------------------ people
+    def names(self) -> dict:
+        """Real names the bundle holds in clear text, by user id, plus masked-spelling -> name."""
+        n = getattr(self, '_names', None)
+        if n is None:
+            from . import names as N
+            n = N.build(self)
+            self._names = n
+        return n
+
+    # ------------------------------------------------------------------ doors & gates
+    def access(self):
+        """AccessDB for this bundle, built on first use (a couple of seconds)."""
+        acc = getattr(self, '_access', None)
+        if acc is not None:
+            return acc
+        with self._lock:
+            acc = getattr(self, '_access', None)
+            if acc is None:
+                from . import access as A
+                path = A.ensure(self)
+                if not path:
+                    raise BadRequest('access events could not be built for this bundle')
+                acc = A.AccessDB(self, path)
+                self._access = acc
+        return acc
+
     # ------------------------------------------------------------------ plumbing
     def con(self) -> sqlite3.Connection:
         c = getattr(self._local, 'con', None)
@@ -776,7 +803,19 @@ class Bundle:
             'top_sources': top_src,
             'health': self._health(summary),
             'reboots': self._reboots(),
+            'access': self._access_overview(),
         }
+
+    def _access_overview(self):
+        try:
+            row = self.access().con().execute(
+                "SELECT SUM(kind='access' AND result='granted'), SUM(kind='access' AND result='denied'), "
+                "SUM(kind='output'), COUNT(*) FROM events").fetchone()
+        except Exception:
+            return None
+        if not row or not row[3]:
+            return None
+        return {'granted': row[0] or 0, 'denied': row[1] or 0, 'pulses': row[2] or 0, 'events': row[3]}
 
     def _console_overview(self, console, summary):
         if not console:

@@ -157,6 +157,16 @@ const ICONS = {
   text: `<svg viewBox="0 0 24 24" ${P}><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h4"/></svg>`,
   json: `<svg viewBox="0 0 24 24" ${P}><path d="M9 4c-2 0-2 1-2 3s-1 3-2 3c1 0 2 1 2 3s0 3 2 3M15 4c2 0 2 1 2 3s1 3 2 3c-1 0-2 1-2 3s0 3-2 3"/></svg>`,
   binary: `<svg viewBox="0 0 24 24" ${P}><path d="M6 3h9l4 4v14H6z"/><path d="M9 11v4M12 11h2v4h-2zM9 17h.01"/></svg>`,
+  doors: `<svg viewBox="0 0 24 24" ${P}><path d="M5 21V4a1 1 0 0 1 1-1h9l4 2v16M3 21h18"/><path d="M12 12h.01"/></svg>`,
+  upload: `<svg viewBox="0 0 24 24" ${P}><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>`,
+  granted: `<svg viewBox="0 0 24 24" ${P}><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+  denied: `<svg viewBox="0 0 24 24" ${P}><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  relay: `<svg viewBox="0 0 24 24" ${P}><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>`,
+  sensor: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg>`,
+  key: `<svg viewBox="0 0 24 24" ${P}><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></svg>`,
+  lockev: `<svg viewBox="0 0 24 24" ${P}><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`,
+  phone: `<svg viewBox="0 0 24 24" ${P}><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>`,
+  auto: `<svg viewBox="0 0 24 24" ${P}><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg>`,
   ok: `<svg viewBox="0 0 24 24" fill="none" stroke="var(--good)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>`,
   bad: `<svg viewBox="0 0 24 24" fill="none" stroke="var(--critical)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>`,
 };
@@ -262,6 +272,30 @@ function lineClass(t) {
   return '';
 }
 
+// ====================================================================== real names
+// UniFi masks names in support files; the server finds the real ones the bundle still holds.
+const NAMES = { table: {}, on: (() => { try { return localStorage.getItem('usx.unmask') !== '0'; } catch { return true; } })() };
+const RX_MASKED = /[A-Za-z0-9'._@-]{0,10}\*{2,}[A-Za-z0-9'._@-]{0,40}/g;
+function renderText(text, rx) {
+  if (!NAMES.on || !text || text.indexOf('**') < 0) return highlighted(text, rx);
+  const frag = document.createDocumentFragment();
+  let last = 0, m;
+  RX_MASKED.lastIndex = 0;
+  while ((m = RX_MASKED.exec(text))) {
+    const real = NAMES.table[m[0]];
+    if (!real) continue;
+    if (m.index > last) frag.appendChild(highlighted(text.slice(last, m.index), rx));
+    frag.appendChild(h('span', { class: 'unmasked', title: `Shown masked in the file as ${m[0]}` }, highlighted(real, rx)));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) frag.appendChild(highlighted(text.slice(last), rx));
+  return frag;
+}
+function personName(e) {
+  if (!NAMES.on && e.extra && e.extra.masked_name) return e.extra.masked_name;
+  return e.person;
+}
+
 // ====================================================================== state & routing
 const S = { meta: null, sources: null, view: null, cleanup: [] };
 
@@ -321,12 +355,15 @@ async function installUpdate() {
 }
 
 async function loadMeta() {
+  ACCESS_INFO = null;
   try {
     S.meta = await api('meta');
   } catch (e) {
     S.meta = null;
   }
   S.sources = null;
+  NAMES.table = {};
+  if (S.meta) { try { NAMES.table = (await api('names')).masked || {}; } catch { /* older server */ } }
   const nameEl = $('#bundle-name'), whenEl = $('#bundle-when');
   if (S.meta) {
     const console_ = S.meta.devices.find(d => d.type === 'console');
@@ -399,6 +436,19 @@ function emptyState(title, text) {
   return h('div', { class: 'empty' }, h('h3', null, title), text ? h('div', null, text) : null);
 }
 function loadingLine() { return h('div', { class: 'loading-line' }); }
+// the search bar sticks to the top of the page; children use --bar-h to sit just below it
+function pinBar(rootEl, barEl) {
+  const ro = new ResizeObserver(() => rootEl.style.setProperty('--bar-h', barEl.offsetHeight + 'px'));
+  ro.observe(barEl);
+  return () => ro.disconnect();
+}
+function prefToggle(key, label, title, onChange, dflt = true) {
+  let on = dflt;
+  try { const v = localStorage.getItem(key); if (v !== null) on = v === '1'; } catch { /* ignore */ }
+  const input = h('input', { type: 'checkbox', checked: on });
+  input.addEventListener('change', () => { try { localStorage.setItem(key, input.checked ? '1' : '0'); } catch { /* ignore */ } onChange(input.checked); });
+  return { el: h('label', { class: 'check', title }, input, label), on: () => input.checked };
+}
 
 function popover(anchorBtn, build, { right = false } = {}) {
   const wrap = anchorBtn.parentElement;
@@ -476,14 +526,16 @@ function sparkline(days, d0, d1, w = 120, hgt = 22) {
 }
 
 // ====================================================================== histogram
-function Histogram({ height = 110, onZoom }) {
+// series are listed bottom of the stack first; i = index in each bucket's counts
+const SEV_SERIES = [{ i: 2, label: 'Errors', cls: 's-err', color: 'var(--critical)' }, { i: 1, label: 'Warnings', cls: 's-warn', color: 'var(--warning)' },
+  { i: 0, label: 'Other', cls: 's-other', color: 'var(--sev-other)' }];
+const ACCESS_SERIES = [{ i: 2, label: 'Denied', cls: 's-den', color: 'var(--critical)' }, { i: 1, label: 'Granted', cls: 's-gra', color: 'var(--granted)' },
+  { i: 0, label: 'Other events', cls: 's-other', color: 'var(--sev-other)' }];
+function Histogram({ height = 110, onZoom, series = SEV_SERIES, totalText = null }) {
   const root = h('div', { class: 'histo' });
   const bar = h('div', { class: 'histo-bar' });
   const totalEl = h('span', { class: 'histo-total num' });
-  const legend = h('div', { class: 'legend' },
-    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--critical)' } }), 'Errors'),
-    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--warning)' } }), 'Warnings'),
-    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--sev-other)' } }), 'Other'));
+  const legend = h('div', { class: 'legend' }, series.map(sr => h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: sr.color } }), sr.label)));
   const tableBtn = h('button', { class: 'btn ghost small', type: 'button' }, 'Table');
   const resetBtn = h('button', { class: 'btn ghost small hidden', type: 'button' }, 'Reset zoom');
   const svgWrap = h('div');
@@ -545,7 +597,7 @@ function Histogram({ height = 110, onZoom }) {
       const x = m.l + i * bw + (bw - barW) / 2;
       let yb = m.t + ph;
       const bucket = h('g', { class: 'bucket' });
-      const segs = [[c[2], 's-err'], [c[1], 's-warn'], [c[0], 's-other']].filter(s => s[0] > 0);
+      const segs = series.map(sr => [c[sr.i], sr.cls]).filter(s => s[0] > 0);
       segs.forEach(([v, cls], si) => {
         let hh = (v / ymax) * ph;
         if (hh < 1) hh = 1;
@@ -586,7 +638,7 @@ function Histogram({ height = 110, onZoom }) {
       if (hovered) hovered.classList.remove('hover');
       const c = counts[i], t0 = data.t0 + i * data.bucket_ms;
       const tip = h('div', null, h('div', { class: 'tt-title' }, `${bucketLabel(t0, data.bucket_ms)} → ${bucketLabel(t0 + data.bucket_ms, data.bucket_ms)} ${tzShort()}`),
-        ...[['Errors', c[2], 'var(--critical)'], ['Warnings', c[1], 'var(--warning)'], ['Other', c[0], 'var(--sev-other)'], ['Total', c[0] + c[1] + c[2], null]]
+        ...[...series.map(sr => [sr.label, c[sr.i], sr.color]), ['Total', c[0] + c[1] + c[2], null]]
           .map(([n, v, col]) => h('div', { class: 'tt-row' }, h('span', { class: 'tt-key', style: { background: col || 'transparent' } }), h('b', null, fmtN(v)), h('span', { class: 'muted' }, n))),
         h('div', { class: 'tt-title', style: { marginTop: '4px' } }, 'Click to zoom · drag to select a range'));
       showTip(evt, tip);
@@ -615,9 +667,9 @@ function Histogram({ height = 110, onZoom }) {
       const tot = c[0] + c[1] + c[2];
       if (!tot) return;
       tb.appendChild(h('tr', null, h('td', { class: 'num' }, bucketLabel(data.t0 + i * data.bucket_ms, data.bucket_ms)),
-        h('td', { class: 'r num' }, fmtN(c[2])), h('td', { class: 'r num' }, fmtN(c[1])), h('td', { class: 'r num' }, fmtN(c[0])), h('td', { class: 'r num' }, fmtN(tot))));
+        series.map(sr => h('td', { class: 'r num' }, fmtN(c[sr.i]))), h('td', { class: 'r num' }, fmtN(tot))));
     });
-    tableWrap.appendChild(h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, `Bucket start (${tzShort()})`), h('th', { class: 'r' }, 'Errors'), h('th', { class: 'r' }, 'Warnings'), h('th', { class: 'r' }, 'Other'), h('th', { class: 'r' }, 'Total'))), tb));
+    tableWrap.appendChild(h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, `Bucket start (${tzShort()})`), series.map(sr => h('th', { class: 'r' }, sr.label)), h('th', { class: 'r' }, 'Total'))), tb));
   }
   const ro = new ResizeObserver(debounce(render, 60));
   ro.observe(root);
@@ -627,7 +679,7 @@ function Histogram({ height = 110, onZoom }) {
       data = d;
       root.classList.remove('loading');
       const b = d.by_class;
-      totalEl.textContent = `${fmtN(d.total)} records` + (d.total ? ` · ${fmtN(b.error)} errors · ${fmtN(b.warn)} warnings` : '');
+      totalEl.textContent = totalText ? totalText(d) : `${fmtN(d.total)} records` + (d.total ? ` · ${fmtN(b.error)} errors · ${fmtN(b.warn)} warnings` : '');
       resetBtn.classList.toggle('hidden', !zoomed);
       render(); renderTable();
     },
@@ -714,8 +766,13 @@ function LogExplorer(host, { state, fixedDevice = null, onState }) {
   const results = h('div', { class: 'lx-results' }, statusEl, list, sentinel);
   const ctx = h('div', { class: 'ctx hidden' });
   const body = h('div', { class: 'lx-body' }, results, ctx);
-  const root = h('div', { class: 'lx' }, h('div', { class: 'lx-bar' }, qRow, filterRow, devOpts), histo.el, body);
+  const bar = h('div', { class: 'lx-bar' }, qRow, filterRow, devOpts);
+  const root = h('div', { class: 'lx' }, bar, histo.el, body);
   host.appendChild(root);
+  const chartT = prefToggle('usx.lx.chart', 'Chart', 'Show the activity chart above the results', on => histo.el.classList.toggle('hidden', !on || st.undated === '1'));
+  filterRow.insertBefore(chartT.el, orderSeg);
+  histo.el.classList.toggle('hidden', !chartT.on());
+  cleanup.push(pinBar(root, bar));
 
   function emit() { if (onState) onState({ ...st }); }
 
@@ -848,7 +905,7 @@ function LogExplorer(host, { state, fixedDevice = null, onState }) {
     closeCtx();
     statusEl.textContent = '';
     statusEl.appendChild(loadingLine());
-    if (st.undated === '1') histo.el.classList.add('hidden'); else histo.el.classList.remove('hidden');
+    histo.el.classList.toggle('hidden', st.undated === '1' || !chartT.on());
     const p = params();
     if (st.undated !== '1') {
       histo.loading();
@@ -886,7 +943,7 @@ function LogExplorer(host, { state, fixedDevice = null, onState }) {
       loadingMore = false;
     }
   }
-  const io = new IntersectionObserver(ents => { if (ents.some(e => e.isIntersecting) && !done && cursor != null) loadPage(false); }, { root: results, rootMargin: '400px' });
+  const io = new IntersectionObserver(ents => { if (ents.some(e => e.isIntersecting) && !done && cursor != null) loadPage(false); }, { rootMargin: '600px' });
   io.observe(sentinel);
   cleanup.push(() => io.disconnect(), () => histo.destroy());
 
@@ -902,7 +959,7 @@ function LogExplorer(host, { state, fixedDevice = null, onState }) {
       h('div', { style: { minWidth: '0' } }, h('div', { class: 't' }, t),
         h('div', { class: 's', title: r.vpath + (r.line ? ':' + r.line : '') }, dev ? h('span', { class: 'dev' }, dev.name + ' · ') : h('span', null, appLabel(r.app) + ' · '), fname)),
       h('div', null, levelBadge(r.level, r.flags)),
-      h('div', { style: { minWidth: '0' } }, h('div', { class: 'm' }, highlighted(first, hlRx)), more));
+      h('div', { style: { minWidth: '0' } }, h('div', { class: 'm' }, renderText(first, hlRx)), more));
     row.addEventListener('click', () => select(row, r));
     row._rec = r;
     return row;
@@ -965,7 +1022,7 @@ function LogExplorer(host, { state, fixedDevice = null, onState }) {
     c.lines.forEach((tx, i) => {
       const no = c.first_line + i;
       const isHl = no >= c.hl_from && no <= c.hl_to;
-      const ln = h('div', { class: 'ln ' + (isHl ? 'hl ' : '') + lineClass(tx) }, h('span', { class: 'no' }, no), h('span', { class: 'tx' }, isHl ? highlighted(tx, hlRx) : tx));
+      const ln = h('div', { class: 'ln ' + (isHl ? 'hl ' : '') + lineClass(tx) }, h('span', { class: 'no' }, no), h('span', { class: 'tx' }, renderText(tx, isHl ? hlRx : null)));
       if (isHl && !hlEl) hlEl = ln;
       codeEl.appendChild(ln);
     });
@@ -1175,7 +1232,7 @@ function VirtualLines(box, fileId, { line = null } = {}) {
       if (tx === undefined) continue;
       const no = i + 1;
       win.appendChild(h('div', { class: 'ln ' + (no === hlLine ? 'hl ' : '') + lineClass(tx) }, h('span', { class: 'no' }, no),
-        h('span', { class: 'tx' }, needleRx && no === hlLine ? highlighted(tx, needleRx) : tx)));
+        h('span', { class: 'tx' }, renderText(tx, needleRx && no === hlLine ? needleRx : null))));
     }
   }
   function scrollTo(n, needle) {
@@ -1294,6 +1351,7 @@ VIEWS.overview = async (main) => {
       tile('Records indexed', fmtCompact(b.records), `${fmtN(b.files_indexed)} of ${fmtN(b.files_total)} files · ${b.archives} archives`, () => go('logs')),
       tile('Devices', fmtN(totalDev), offline ? `${offline} not connected` : 'all connected', () => go('devices')),
       tile('Errors', fmtCompact(err), `${fmtCompact(o.levels.warn || 0)} warnings`, () => go('logs', null, { levels: '6,7' })),
+      o.access ? tile('Door & gate events', fmtCompact(o.access.granted + o.access.denied), `${fmtCompact(o.access.denied)} denied · ${fmtCompact(o.access.pulses)} relay pulses`, () => go('access')) : null,
       tile('Uptime', c.uptime_s ? fmtDur(c.uptime_s) : '—', c.cpu ? `CPU ${c.cpu.temperature} °C · load ${(+c.cpu.currentload || 0).toFixed(2)}` : '')),
   ]);
   // activity chart
@@ -1405,7 +1463,7 @@ VIEWS.devices = async (main, r) => {
 };
 
 VIEWS.device = async (main, r) => {
-  const v = h('div', { class: 'view full' });
+  const v = h('div', { class: 'view flow' });
   main.appendChild(v);
   const d = await api(`devices/${r.arg}`);
   const tab = r.params.tab || 'timeline';
@@ -1425,7 +1483,9 @@ VIEWS.device = async (main, r) => {
   const tabs = h('div', { class: 'tabs' });
   const body = h('div', { style: { flex: '1', minHeight: '0', display: 'flex', flexDirection: 'column' } });
   append(v, [head, tabs, body]);
-  const TABS = [['timeline', 'Timeline'], d.archive ? ['support', 'Support file'] : null, ['errors', 'Error patterns'], ['properties', 'Properties']].filter(Boolean);
+  let hasAccess = false;
+  try { hasAccess = (await accessInfo()).devices.some(x => x.id === d.id); } catch { /* no access data */ }
+  const TABS = [['timeline', 'Timeline'], hasAccess ? ['access', 'Door & gate events'] : null, d.archive ? ['support', 'Support file'] : null, ['errors', 'Error patterns'], ['properties', 'Properties']].filter(Boolean);
   let current = null;
   function show(t) {
     if (current && current.destroy) current.destroy();
@@ -1436,6 +1496,8 @@ VIEWS.device = async (main, r) => {
     if (t === 'timeline') {
       const p = { ...r.params }; delete p.tab;
       current = LogExplorer(body, { state: p, fixedDevice: d.id, onState: s => setHashQuiet(hashFor('device', d.id, cleanState(s, true))) });
+    } else if (t === 'access') {
+      current = AccessExplorer(body, { state: {}, fixedDevice: d.id });
     } else if (t === 'support') {
       const files = h('div', { class: 'files' });
       body.appendChild(files);
@@ -1486,7 +1548,7 @@ function cleanState(s, dropDevice) {
 }
 
 VIEWS.logs = async (main, r) => {
-  const v = h('div', { class: 'view full' });
+  const v = h('div', { class: 'view flow' });
   main.appendChild(v);
   await getSources();
   v.appendChild(h('div', { class: 'view-head', style: { marginBottom: '10px' } }, h('div', null, h('h1', null, 'Log search'),
@@ -1677,6 +1739,415 @@ VIEWS.bundles = async (main) => {
   if (ix.running) startPoll();
 };
 
+// ====================================================================== doors & gates
+const ACCESS_CHIPS = [['granted', 'Granted'], ['denied', 'Denied'], ['output', 'Relays'], ['input', 'Sensors & buttons'],
+  ['unlock', 'Unlock commands'], ['lock', 'Lock state'], ['call', 'Intercom calls'], ['automation', 'Automations']];
+const AT_WINDOWS = [[60000, '± 1 min'], [300000, '± 5 min'], [900000, '± 15 min'], [3600000, '± 1 hour'], [6 * 3600000, '± 6 hours'], [43200000, '± 12 hours']];
+let ACCESS_INFO = null;
+async function accessInfo() { if (!ACCESS_INFO) ACCESS_INFO = await api('access/info'); return ACCESS_INFO; }
+
+function evBadge(e) {
+  const map = {
+    access: e.result === 'granted' ? ['granted', 'Granted', 'ev-granted'] : ['denied', 'Denied', 'ev-denied'],
+    output: ['relay', e.cause_id ? 'Relay' : 'Relay · no cause', e.cause_id ? 'ev-io' : 'ev-warn'],
+    input: ['sensor', e.method === 'emergency' ? 'Emergency' : e.method === 'button' ? 'Button' : 'Sensor', e.method === 'emergency' && e.result === 'ACTIVE' ? 'ev-denied' : 'ev-io'],
+    unlock: ['key', 'Unlock cmd', 'ev-io'],
+    lock: ['lockev', e.result === 'unlocked' ? 'Unlocked' : e.result === 'locked' ? 'Locked' : 'Lock', 'ev-io'],
+    call: ['phone', 'Call · ' + e.result, e.result === 'answered' ? 'ev-granted' : e.result === 'missed' || e.result === 'rejected' ? 'ev-warn' : 'ev-io'],
+    automation: ['auto', e.result === 'failed' ? 'Automation failed' : 'Automation', e.result === 'failed' ? 'ev-denied' : (e.method === 'unlock' ? 'ev-granted' : 'ev-io')],
+  }[e.kind] || ['other', e.kind, 'ev-io'];
+  return h('span', { class: 'ev-badge ' + map[2] }, icon(map[0], 'evi'), map[1]);
+}
+function devLink(d) { return d ? h('a', { href: hashFor('device', d.id), onclick: ev => ev.stopPropagation() }, d.name) : null; }
+function evDuration(e) { const ms = e.extra && e.extra.duration_ms; return ms != null ? `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s` : null; }
+function evMain(e) {
+  switch (e.kind) {
+    case 'access':
+      if (e.person) return personName(e);
+      if (e.credential) return `${e.method_label || e.method} ${e.credential}`;
+      if (['REX', 'REMOTE_THROUGH_UAH', 'REMOTE', 'BUTTON', 'EMERGENCY'].includes(e.method)) return e.method_label || e.method;
+      return e.method_label ? `${e.method_label} · no person` : 'Unknown person';
+    case 'output': return [e.channel, evDuration(e) ? `pulsed ${evDuration(e)}` : 'on'].join(' · ');
+    case 'input': return `${e.channel} ${e.result}`;
+    case 'unlock': return 'Unlock command sent';
+    case 'lock': return `Door ${e.result}` + (e.detail ? ` (${e.detail})` : '');
+    case 'call': return [e.device ? e.device.name : 'Intercom', 'rang', e.person || 'residents'].join(' ');
+    case 'automation': return e.person || 'Automation';
+    default: return e.kind;
+  }
+}
+function evSub(e) {
+  const parts = [];
+  if (e.kind === 'access') {
+    if (e.person || e.credential) parts.push(`${e.method_label || e.method || ''}${e.credential && e.person ? ' ' + e.credential : ''}`);
+    if (e.user_type === 'visitor') parts.push('visitor');
+    if (e.door) parts.push(e.door);
+    if (e.device) parts.push(['via ', devLink(e.device)]);
+    if (e.result === 'denied' && e.detail) parts.push(h('b', { class: 'deny-reason' }, e.detail));
+    else if (e.extra && e.extra.policy) parts.push('policy: ' + e.extra.policy);
+  } else if (e.kind === 'call') {
+    if (e.detail) parts.push(e.detail);
+    if (e.extra && e.extra.answered_on) parts.push('on ' + e.extra.answered_on);
+  } else if (e.kind === 'automation') {
+    if (e.detail) parts.push('→ ' + e.detail);
+    const tr = e.extra && e.extra.trigger_seen;
+    if (tr && tr.events) parts.push('trigger: ' + tr.events.filter(x => !/^(smart_detection|recognition)$/.test(x)).slice(0, 4).join(', '));
+    if (e.device) parts.push(['camera ', devLink(e.device)]);
+  } else {
+    if (e.door) parts.push(e.door);
+    if (e.device && e.kind !== 'unlock') parts.push(devLink(e.device));
+    if (e.kind === 'unlock' && e.detail) parts.push(e.detail);
+  }
+  const out = h('div', { class: 'ev-sub' });
+  parts.forEach((p, i) => { if (i) out.appendChild(document.createTextNode(' · ')); append(out, [p]); });
+  return out;
+}
+function effectLine(x, base) {
+  const dt = (x.ts - base) / 1000;
+  return h('div', { class: 'ev-eff' }, h('span', { class: 'faint num' }, (dt >= 0 ? '+' : '') + dt.toFixed(1) + ' s'), ' ', evBadge(x), ' ', evMain(x),
+    x.door && x.kind !== 'access' ? h('span', { class: 'faint' }, ' · ' + x.door) : null,
+    x.kind === 'access' && x.door ? h('span', { class: 'faint' }, ' · ' + x.door) : null);
+}
+
+// Raw log for an event: its own source lines (with more context on demand) or every raw record of its chain.
+let RAW_PREFS = (() => { try { return JSON.parse(localStorage.getItem('usx.raw') || '{}'); } catch { return {}; } })();
+function saveRawPrefs() { try { localStorage.setItem('usx.raw', JSON.stringify(RAW_PREFS)); } catch { /* ignore */ } }
+function RawLogPanel(e) {
+  const src = e.source || {};
+  let mode = RAW_PREFS.mode === 'chain' && (e.raw_chain || []).length > 1 ? 'chain' : 'source';
+  let wrap = RAW_PREFS.wrap !== false;
+  let first = src.first_line || 1, lines = (src.lines || []).slice();
+  const body = h('div', { class: 'raw-body' });
+  const seg = h('div', { class: 'seg' });
+  const wrapChk = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: wrap, onchange: ev => { wrap = ev.target.checked; RAW_PREFS.wrap = wrap; saveRawPrefs(); draw(); } }), 'Wrap');
+  const copyBtn = h('button', { class: 'btn ghost small', type: 'button', title: 'Copy what this panel shows' }, 'Copy');
+  const pathEl = h('span', { class: 'ctx-path', style: { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } });
+  const panel = h('div', { class: 'raw-panel', style: RAW_PREFS.height ? { height: RAW_PREFS.height + 'px' } : null },
+    h('div', { class: 'raw-tools' }, h('b', { style: { fontSize: '12px' } }, 'Raw log'), seg, pathEl, wrapChk, copyBtn), body);
+  new ResizeObserver(() => { if (panel.offsetHeight > 60 && panel.isConnected) { RAW_PREFS.height = panel.offsetHeight; saveRawPrefs(); } }).observe(panel);
+  async function more(dir) {
+    if (dir < 0) {
+      const start = Math.max(1, first - 40);
+      if (start === first) return;
+      const r = await api(`files/${src.file_id}/lines`, { start, count: first - start });
+      lines = r.lines.concat(lines); first = start;
+    } else {
+      const r = await api(`files/${src.file_id}/lines`, { start: first + lines.length, count: 40 });
+      lines = lines.concat(r.lines);
+    }
+    draw(dir < 0 ? 'keep-bottom' : null);
+  }
+  function lineEl(no, tx, hl) {
+    return h('div', { class: 'ln' + (hl ? ' hl' : '') + ' ' + lineClass(tx) }, h('span', { class: 'no' }, no), h('span', { class: 'tx' }, renderText(tx)));
+  }
+  function draw(scroll) {
+    clear(seg);
+    for (const [k, l] of [['source', 'Source file'], ['chain', `Whole chain (${(e.raw_chain || []).length})`]]) {
+      seg.appendChild(h('button', { type: 'button', class: mode === k ? 'on' : '', disabled: k === 'chain' && (e.raw_chain || []).length < 2,
+        title: k === 'chain' ? 'The raw record behind this event and every event linked to it, in time order' : 'This event\'s line in its log file, with the lines around it',
+        onclick: () => { mode = k; RAW_PREFS.mode = k; saveRawPrefs(); draw('hl'); } }, l));
+    }
+    const prevH = body.scrollHeight, prevTop = body.scrollTop;
+    clear(body);
+    const code = h('div', { class: 'code' + (wrap ? ' wrap' : '') });
+    let hlEl = null;
+    if (mode === 'source') {
+      pathEl.textContent = `${src.vpath || ''}:${src.line || ''}`;
+      pathEl.title = pathEl.textContent;
+      if (first > 1) body.appendChild(h('div', { class: 'raw-more' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => more(-1) }, 'More above')));
+      lines.forEach((tx, i) => { const el = lineEl(first + i, tx, first + i === src.line); if (first + i === src.line) hlEl = el; code.appendChild(el); });
+      body.appendChild(code);
+      if (!src.total || first + lines.length <= src.total) body.appendChild(h('div', { class: 'raw-more' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => more(1) }, 'More below')));
+    } else {
+      pathEl.textContent = 'raw records of the cause, this event and its effects';
+      pathEl.title = '';
+      for (const c of e.raw_chain) {
+        const x = c.event;
+        const head = h('div', { class: 'raw-rec-head' + (c.self ? ' self' : '') }, h('span', { class: 'num' }, fmtTs(x.ts, { ms: true }).slice(11)), ' ', evBadge(x), ' ',
+          h('span', null, evMain(x)), h('span', { class: 'spacer' }),
+          c.file_id ? h('a', { href: hashFor('files', c.file_id, { line: c.line }), class: 'faint', title: 'Open in the file viewer' }, `${(c.vpath || '').split('/').pop()}:${c.line}`) : null);
+        const rec = h('div', { class: 'raw-rec' + (c.self ? ' self' : '') }, head);
+        const cc = h('div', { class: 'code' + (wrap ? ' wrap' : '') });
+        (c.lines || []).forEach((tx, i) => cc.appendChild(lineEl(c.line + i, tx, c.self && i === 0)));
+        if (!(c.lines || []).length) cc.appendChild(h('div', { class: 'muted', style: { padding: '4px 10px' } }, 'line not available'));
+        rec.appendChild(cc);
+        if (c.self) hlEl = rec;
+        body.appendChild(rec);
+      }
+    }
+    copyBtn.onclick = () => {
+      const text = mode === 'source' ? lines.join('\n') : e.raw_chain.map(c => `# ${c.vpath}:${c.line}\n${(c.lines || []).join('\n')}`).join('\n\n');
+      navigator.clipboard.writeText(text).then(() => toast('Raw log copied'));
+    };
+    requestAnimationFrame(() => {
+      if (scroll === 'keep-bottom') body.scrollTop = body.scrollHeight - prevH + prevTop;
+      else if (hlEl && scroll !== 'none') body.scrollTop += hlEl.getBoundingClientRect().top - body.getBoundingClientRect().top - (mode === 'source' ? body.clientHeight / 3 : 6);
+    });
+  }
+  return { el: panel, show: () => draw('hl') };
+}
+
+function AccessExplorer(host, { state, fixedDevice = null, onState }) {
+  const st = Object.assign({ at: '', win: '300000', from: '', to: '', kinds: '', door: '', device: '', q: '', group: '1' }, state || {});
+  if (fixedDevice) st.device = String(fixedDevice);
+  let cursor = null, loading = false, done = false, selRow = null, info = null, count = 0;
+  const cleanup = [];
+  const atIn = h('input', { type: 'text', placeholder: 'YYYY-MM-DD HH:MM', value: st.at ? fmtTs(+st.at, { sec: false }) : '', style: { width: '150px' }, class: 'mono' });
+  const winSel = h('select', null, AT_WINDOWS.map(([v, l]) => h('option', { value: v, selected: String(v) === st.win }, l)));
+  const goBtn = h('button', { class: 'btn primary', type: 'button' }, 'Show');
+  const clearAt = h('button', { class: 'btn ghost small', type: 'button', title: 'Back to the whole period' }, 'Clear');
+  const presetSeg = h('div', { class: 'seg' });
+  const qIn = h('input', { type: 'search', placeholder: 'Person, plate, PIN, door, reason…', value: st.q, style: { width: '240px' } });
+  const chipsEl = h('span', { class: 'row', style: { gap: '4px' } });
+  const doorSel = h('select', { style: { maxWidth: '210px' } });
+  const devSel = h('select', { style: { maxWidth: '210px' }, class: fixedDevice ? 'hidden' : '' });
+  const groupChk = h('label', { class: 'check', title: 'Show unlock commands and relay pulses under the decision, call or button press that caused them' },
+    h('input', { type: 'checkbox', checked: st.group !== '0', onchange: e => { st.group = e.target.checked ? '1' : '0'; refresh(); } }), 'Nest effects under causes');
+  const rangeLbl = h('span', { class: 'muted num', style: { fontSize: '12px' } });
+  const tiles = h('div', { class: 'tiles compact', style: { marginBottom: '8px' } });
+  const histo = Histogram({ height: 96, series: ACCESS_SERIES, onZoom: (a, b) => { st.at = ''; atIn.value = ''; st.from = a == null ? '' : String(a); st.to = b == null ? '' : String(b); refresh(); },
+    totalText: d => `${fmtN(d.total)} events · ${fmtN(d.by_class.granted)} granted · ${fmtN(d.by_class.denied)} denied` });
+  const status = h('div', { class: 'lx-status' });
+  const list = h('div');
+  const sentinel = h('div', { class: 'lx-end' });
+  const results = h('div', { class: 'lx-results' }, status, list, sentinel);
+  const drawer = h('div', { class: 'ctx hidden' });
+  const body = h('div', { class: 'lx-body' }, results, drawer);
+  const coverage = h('div', { class: 'faint', style: { fontSize: '12px', marginBottom: '8px' } });
+  const summaryT = prefToggle('usx.acc.summary', 'Totals & chart', 'Show the totals and the chart above the events', on => {
+    tiles.classList.toggle('hidden', !on); histo.el.classList.toggle('hidden', !on); coverage.classList.toggle('hidden', !on);
+  });
+  const bar = h('div', { class: 'lx-bar' },
+    h('div', { class: 'lx-filters' }, h('span', { class: 'muted' }, 'What happened at'), atIn, winSel, goBtn, clearAt, h('span', { class: 'sep' }), presetSeg, rangeLbl, h('span', { class: 'spacer' }), qIn),
+    h('div', { class: 'lx-filters' }, chipsEl, h('span', { class: 'sep' }), doorSel, devSel, groupChk, summaryT.el));
+  const lxRoot = h('div', { class: 'lx' }, bar, coverage, tiles, histo.el, body);
+  append(host, [lxRoot]);
+  [tiles, histo.el, coverage].forEach(x => x.classList.toggle('hidden', !summaryT.on()));
+  cleanup.push(pinBar(lxRoot, bar));
+
+  function window_() {
+    if (st.at) { const w = +st.win || 300000; return [String(+st.at - w), String(+st.at + w)]; }
+    return [st.from, st.to];
+  }
+  function params() {
+    const [f, t] = window_();
+    return { from: f, to: t, kinds: st.kinds, door: st.door, device: st.device, q: st.q, group: st.group, order: st.at ? 'asc' : 'desc' };
+  }
+  function drawControls() {
+    clear(presetSeg);
+    for (const [k, label] of [['', 'All'], ['86400000', '24h'], ['259200000', '3d'], ['604800000', '7d']]) {
+      const on = !st.at && (k === '' ? !st.from : st._p === k);
+      presetSeg.appendChild(h('button', { type: 'button', class: on ? 'on' : '', onclick: () => {
+        st.at = ''; atIn.value = ''; st._p = k;
+        if (!k) { st.from = ''; st.to = ''; } else { st.to = String(info.ts_max); st.from = String(info.ts_max - +k); }
+        refresh();
+      } }, label));
+    }
+    const [f, t] = window_();
+    rangeLbl.textContent = f || t ? `${f ? fmtTs(+f) : '…'} → ${t ? fmtTs(+t) : '…'} ${tzShort()}` : '';
+    clear(chipsEl);
+    const sel = new Set(st.kinds ? st.kinds.split(',') : []);
+    for (const [k, label] of ACCESS_CHIPS) {
+      const n = k === 'granted' ? info.kinds['access:granted'] : k === 'denied' ? info.kinds['access:denied']
+        : Object.entries(info.kinds).filter(([kk]) => kk.startsWith(k + ':')).reduce((a, [, v]) => a + v, 0);
+      if (!n) continue;
+      chipsEl.appendChild(h('span', { class: 'chip' + (sel.has(k) ? ' on' : ''), onclick: () => {
+        if (sel.has(k)) sel.delete(k); else sel.add(k); st.kinds = [...sel].join(','); refresh();
+      } }, label, h('span', { class: 'faint' }, fmtCompact(n))));
+    }
+    clear(doorSel);
+    doorSel.appendChild(h('option', { value: '' }, 'All doors & gates'));
+    for (const d of info.doors) doorSel.appendChild(h('option', { value: d.door, selected: d.door === st.door }, d.door));
+    clear(devSel);
+    devSel.appendChild(h('option', { value: '' }, 'All devices'));
+    for (const d of info.devices) devSel.appendChild(h('option', { value: d.id, selected: String(d.id) === st.device }, d.name));
+    const cov = info.coverage, bits = [];
+    const span = (k, label) => { const c = cov[k]; if (c && c.count) bits.push(`${label} ${fmtTs(c.from, { sec: false }).slice(5)} → ${fmtTs(c.to, { sec: false }).slice(5)}`); };
+    span('access', 'access decisions'); span('output', 'hub relays & sensors'); span('call', 'intercom calls'); span('automation', 'automations'); span('unlock', 'unlock commands');
+    coverage.textContent = 'Covered by this bundle: ' + bits.join(' · ') + '. Real names are shown when the bundle holds them (matched by user ID); otherwise UniFi\'s masked spelling.';
+  }
+  doorSel.onchange = () => { st.door = doorSel.value; refresh(); };
+  devSel.onchange = () => { st.device = devSel.value; refresh(); };
+  goBtn.onclick = () => {
+    const v = atIn.value.trim();
+    if (!v) { st.at = ''; refresh(); return; }
+    const t = wallToUtc(v);
+    if (t == null) { toast('Type the time as YYYY-MM-DD HH:MM'); return; }
+    st.at = String(t); st.win = winSel.value; refresh();
+  };
+  atIn.addEventListener('keydown', e => { if (e.key === 'Enter') goBtn.click(); });
+  winSel.onchange = () => { st.win = winSel.value; if (st.at) refresh(); };
+  clearAt.onclick = () => { st.at = ''; atIn.value = ''; refresh(); };
+  qIn.addEventListener('input', debounce(() => { st.q = qIn.value.trim(); refresh(); }, 300));
+
+  async function drawSummary() {
+    const p = params(); delete p.group; delete p.order;
+    const sm = await api('access/summary', p, 'acc-sum' + (fixedDevice || ''));
+    histo.set(sm.hist, { zoomed: !!(st.from || st.to || st.at) });
+    const T = k => sm.totals[k] || 0;
+    const outs = Object.entries(sm.totals).filter(([k]) => k.startsWith('output:')).reduce((a, [, v]) => a + v, 0);
+    const autos = T('automation:success') + T('automation:failed');
+    clear(tiles);
+    append(tiles, [
+      tile('Granted', fmtN(T('access:granted')), (sm.methods[0] ? 'mostly ' + sm.methods.filter(m => m.granted).slice(0, 2).map(m => m.label).join(', ') : ''), () => setChips('granted')),
+      tile('Denied', fmtN(T('access:denied')), sm.reasons[0] ? `top reason: ${sm.reasons[0].reason} (${fmtN(sm.reasons[0].n)})` : '', () => setChips('denied')),
+      tile('Relay pulses', fmtN(outs), 'gate operators, lock and AUX relays', () => setChips('output')),
+      tile('Intercom calls', fmtN(T('call:answered') + T('call:missed') + T('call:rejected') + T('call:canceled')), `${fmtN(T('call:answered'))} answered · ${fmtN(T('call:missed'))} missed`, () => setChips('call')),
+      tile('Automations', fmtN(autos), T('automation:failed') ? `${fmtN(T('automation:failed'))} failed` : 'camera & system triggers', () => setChips('automation')),
+    ]);
+  }
+  function setChips(k) { st.kinds = k; refresh(); }
+
+  async function refresh() {
+    if (!info) info = await accessInfo();
+    drawControls();
+    if (onState) onState({ ...st });
+    cursor = null; done = false; count = 0; selRow = null;
+    clear(list); closeDrawer();
+    clear(status); status.appendChild(loadingLine());
+    histo.loading();
+    drawSummary().catch(e => { if (!isAbort(e)) console.warn(e); });
+    await loadPage(true);
+  }
+  async function loadPage(first) {
+    if (loading || done) return;
+    loading = true;
+    try {
+      const p = params();
+      if (cursor) p.cursor = cursor;
+      p.limit = 150;
+      const res = await api('access/events', p, 'acc' + (fixedDevice || ''));
+      if (first) {
+        clear(status);
+        append(status, [st.at ? `Chronological around ${fmtTs(+st.at, { sec: false })}` : 'Newest first', h('span', { class: 'spacer' }), h('span', { class: 'faint' }, `times in ${tzShort()} · click an event for details`)]);
+      }
+      let lastDay = list.dataset.lastDay || '';
+      for (const e of res.rows) {
+        const day = fmtTs(e.ts, { sec: false }).slice(0, 10);
+        if (day !== lastDay) { list.appendChild(h('div', { class: 'ev-day' }, day)); lastDay = day; }
+        list.appendChild(renderEvent(e));
+      }
+      list.dataset.lastDay = lastDay;
+      count += res.rows.length;
+      cursor = res.next_cursor; done = !cursor;
+      sentinel.textContent = done ? (count ? `${fmtN(count)} events` : '') : 'Loading more…';
+      if (first && !res.rows.length) list.appendChild(emptyState('Nothing in this window', 'Widen the window, clear filters, or check the coverage dates above.'));
+    } catch (e) {
+      if (!isAbort(e)) { clear(status); status.appendChild(h('span', { style: { color: 'var(--critical-ink)' } }, e.message)); }
+    } finally { loading = false; }
+  }
+  const io = new IntersectionObserver(ents => { if (ents.some(x => x.isIntersecting) && !done && cursor) loadPage(false); }, { rootMargin: '600px' });
+  io.observe(sentinel);
+  cleanup.push(() => io.disconnect(), () => histo.destroy());
+
+  function renderEvent(e) {
+    const row = h('div', { class: 'ev-row' },
+      h('div', { class: 'ev-time num' }, fmtTs(e.ts).slice(11)),
+      h('div', null, evBadge(e)),
+      h('div', { style: { minWidth: '0' } }, h('div', { class: 'ev-main' }, evMain(e)), evSub(e),
+        e.effects && e.effects.length ? h('div', { class: 'ev-effs' }, e.effects.map(x => effectLine(x, e.ts))) : null,
+        e.cause && st.group === '0' ? h('div', { class: 'ev-eff faint' }, '↳ caused by ', evBadge(e.cause), ' ', evMain(e.cause)) : null));
+    row.addEventListener('click', () => { if (selRow) selRow.classList.remove('sel'); selRow = row; row.classList.add('sel'); openDrawer(e.id); });
+    return row;
+  }
+  function closeDrawer() { body.classList.remove('with-ctx'); drawer.classList.add('hidden'); clear(drawer); }
+  async function openDrawer(id) {
+    body.classList.add('with-ctx'); drawer.classList.remove('hidden'); clear(drawer); drawer.appendChild(loadingLine());
+    const e = await api(`access/event/${id}`, null, 'acc-ev');
+    clear(drawer);
+    const facts = [
+      ['Time', `${fmtTs(e.ts)} ${tzShort()}  (UTC ${new Date(e.ts).toISOString().slice(0, 19).replace('T', ' ')})`],
+      e.kind === 'access' ? ['Result', e.result === 'granted' ? 'Access granted' : 'Access denied'] : ['Event', `${e.kind} · ${e.result}`],
+      e.person ? [e.kind === 'automation' ? 'Automation' : e.kind === 'call' ? 'Rang' : 'Person', personName(e) + (e.user_type ? ` (${e.user_type})` : '')] : null,
+      e.kind === 'access' && e.extra.masked_name && e.extra.masked_name !== e.person ? ['Masked in log', e.extra.masked_name + (e.extra.name_source === 'spelling' ? ' — real name matched by this spelling' : e.extra.name_source === 'id' ? ' — real name matched by user ID' : '')] : null,
+      e.kind === 'call' && e.extra.receiver_names && e.extra.receiver_names.length ? ['Phones rung', e.extra.receiver_names.join(', ')] : null,
+      e.method_label && e.kind === 'access' ? ['Method', e.method_label] : null,
+      e.credential ? ['Credential', e.credential] : null,
+      e.door ? ['Door / gate', e.door] : null,
+      e.device ? [e.kind === 'access' ? 'Reader / camera' : e.kind === 'call' ? 'Intercom' : e.kind === 'automation' ? 'Camera' : 'Device', devLink(e.device)] : null,
+      e.device2 && e.device2.id !== (e.device || {}).id ? ['Hub', devLink(e.device2)] : null,
+      e.channel ? ['Channel', e.channel] : null,
+      evDuration(e) ? ['Pulse', evDuration(e)] : null,
+      e.extra.policy ? ['Policy', e.extra.policy] : null,
+      e.extra.reason ? ['Denied because', e.extra.reason] : null,
+      e.kind === 'automation' && e.extra.configured_actions ? ['Configured actions', e.extra.configured_actions.join(', ')] : null,
+      e.kind === 'automation' && e.extra.triggers ? ['Triggers', e.extra.triggers.join(', ')] : null,
+      e.kind === 'automation' && e.extra.trigger_seen ? ['Matched event', e.extra.trigger_seen.source + ': ' + e.extra.trigger_seen.events.join(', ')] : null,
+      e.kind === 'automation' && e.extra.url ? ['Webhook', e.extra.url] : null,
+      e.kind === 'call' && e.extra.responses ? ['Responses', e.extra.responses.map(r => `${fmtTs(r[0]).slice(11)} ${r[1]}${r[2] ? ' (' + r[2].slice(0, 40) + ')' : ''}`).join('\n')] : null,
+      e.detail && !['access', 'automation'].includes(e.kind) ? ['Detail', e.detail] : null,
+    ].filter(Boolean);
+    const [w0, w1] = [e.ts - 60000, e.ts + 60000];
+    const chain = h('div', { class: 'ev-chain' });
+    if (e.cause) chain.appendChild(h('div', { class: 'ev-eff click', onclick: () => openDrawer(e.cause.id) }, 'Caused by ', evBadge(e.cause), ' ', evMain(e.cause), h('span', { class: 'faint' }, ' · ' + fmtTs(e.cause.ts).slice(11))));
+    for (const x of e.effects) chain.appendChild(h('div', { class: 'ev-eff click', onclick: () => openDrawer(x.id) }, '→ ', evBadge(x), ' ', evMain(x), h('span', { class: 'faint' }, ` · +${((x.ts - e.ts) / 1000).toFixed(1)} s`)));
+    if (!e.cause && !e.effects.length && e.kind === 'output') chain.appendChild(h('div', { class: 'muted' }, 'No access decision, unlock command, call or button press within 2.5 s before this pulse.'));
+    const near = h('div', { class: 'ev-near' }, e.nearby.map(x => h('div', { class: 'ev-eff click', onclick: () => openDrawer(x.id) },
+      h('span', { class: 'faint num' }, `${((x.ts - e.ts) / 1000) >= 0 ? '+' : ''}${((x.ts - e.ts) / 1000).toFixed(0)} s `), evBadge(x), ' ', evMain(x), x.door ? h('span', { class: 'faint' }, ' · ' + x.door) : null)));
+    const src = e.source || {};
+    const raw = RawLogPanel(e);
+    append(drawer, [
+      h('div', { class: 'ctx-head' },
+        h('div', { class: 'row' }, evBadge(e), h('b', null, evMain(e)), h('span', { class: 'spacer' }), h('button', { class: 'btn ghost small', type: 'button', onclick: () => { closeDrawer(); if (selRow) selRow.classList.remove('sel'); } }, '✕')),
+        h('div', { class: 'row' },
+          h('a', { class: 'btn small', href: hashFor('logs', null, { from: w0, to: w1 }) }, 'All logs ± 1 min'),
+          e.device ? h('a', { class: 'btn small', href: hashFor('device', e.device.id, { from: w0, to: w1 }) }, 'Device logs ± 1 min') : null,
+          src.file_id ? h('a', { class: 'btn small', href: hashFor('files', src.file_id, { line: src.line }) }, 'Open source file') : null)),
+      raw.el,
+      h('div', { class: 'ctx-lines', style: { background: 'var(--surface-1)', padding: '10px 12px' } },
+        h('dl', { class: 'kv', style: { fontSize: '12.5px' } }, facts.map(([k, v]) => [h('dt', null, k), h('dd', { style: { whiteSpace: 'pre-wrap' } }, v)])),
+        h('h3', { style: { margin: '14px 0 6px' } }, 'Cause & effect'), chain.childNodes.length ? chain : h('div', { class: 'muted' }, 'Nothing linked.'),
+        h('h3', { style: { margin: '14px 0 6px' } }, 'Within 30 seconds'), e.nearby.length ? near : h('div', { class: 'muted' }, 'Nothing else.'))]);
+    raw.show();
+  }
+  refresh();
+  return { destroy: () => cleanup.forEach(f => f()) };
+}
+
+VIEWS.access = async (main, r) => {
+  const v = h('div', { class: 'view flow' });
+  main.appendChild(v);
+  v.appendChild(h('div', { class: 'view-head', style: { marginBottom: '8px' } }, h('div', null, h('h1', null, 'Doors & gates'),
+    h('div', { class: 'sub' }, 'Who was let in or refused, how, where — and what the hubs did: gate operators, lock and AUX relays, sensors, buttons, intercom calls and camera automations.'))));
+  let info;
+  try { info = await accessInfo(); } catch (e) { v.appendChild(h('div', { class: 'err-box' }, e.message)); return; }
+  if (!info.count) { v.appendChild(emptyState('No access events in this bundle', 'This bundle has no UniFi Access logs.')); return; }
+  const ax = AccessExplorer(v, { state: r.params, onState: s => setHashQuiet(hashFor('access', null, Object.fromEntries(Object.entries(s).filter(([k, val]) => !k.startsWith('_') && val !== '' && !(k === 'win' && val === '300000') && !(k === 'group' && val === '1'))))) });
+  S.cleanup.push(() => ax.destroy());
+};
+
+// ====================================================================== upload (sidebar button + drop anywhere)
+const UPLOAD_ACCEPT = '.tgz,.gz,.tar,.zip,.zst,.tzst,.xz,.txz,.bz2,.tbz2';
+async function startUpload(file) {
+  if (!file) return;
+  try { const ix = await api('indexing'); if (ix.running) { toast('Another bundle is being indexed — try again when it finishes'); return; } } catch { /* ignore */ }
+  let panel = $('#upload-panel');
+  if (!panel) { panel = h('div', { id: 'upload-panel' }); document.body.appendChild(panel); }
+  clear(panel);
+  panel.appendChild(h('div', { class: 'row' }, icon('upload'), h('b', null, 'Uploading'), h('span', { class: 'spacer' })));
+  panel.appendChild(uploadBundle(file, res => {
+    ACCESS_INFO = null;
+    setTimeout(() => panel.remove(), 1500);
+    if (res.switched) { loadMeta().then(() => go('overview')); return; }
+    if (location.hash.startsWith('#/bundles')) route(); else go('bundles');
+  }));
+}
+function setupUpload() {
+  const input = h('input', { type: 'file', accept: UPLOAD_ACCEPT, style: { display: 'none' } });
+  document.body.appendChild(input);
+  $('#upload-btn').onclick = () => input.click();
+  input.onchange = () => { startUpload(input.files[0]); input.value = ''; };
+  let depth = 0;
+  const shade = h('div', { id: 'drop-shade', hidden: true }, h('div', { class: 'box' }, icon('upload'), h('div', null, 'Drop the support file to upload and index it'),
+    h('div', { class: 'faint', style: { fontSize: '12px' } }, '.tgz · .tar.gz · .zip · .tar · .tar.zst · .tar.xz · .tar.bz2')));
+  document.body.appendChild(shade);
+  const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; depth++; shade.hidden = false; e.preventDefault(); });
+  window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) shade.hidden = true; });
+  window.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; shade.hidden = true; if (!e.target.closest('.dropzone')) startUpload(e.dataTransfer.files[0]); });
+}
+
 VIEWS.updates = async (main) => {
   const v = h('div', { class: 'view', style: { maxWidth: '900px' } });
   main.appendChild(v);
@@ -1764,6 +2235,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#theme-toggle').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('#tz-select').onchange = e => { TZ.mode = e.target.value; localStorage.setItem('usx.tz', TZ.mode); loadMeta().then(route); };
   window.addEventListener('hashchange', route);
+  setupUpload();
+  const unmaskChk = $('#unmask-toggle');
+  unmaskChk.checked = NAMES.on;
+  unmaskChk.onchange = () => { NAMES.on = unmaskChk.checked; try { localStorage.setItem('usx.unmask', NAMES.on ? '1' : '0'); } catch { /* ignore */ } route(); };
   loadVersion();
   setInterval(() => loadVersion(), 30 * 60 * 1000);
   await loadMeta();

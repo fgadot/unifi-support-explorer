@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.1.0] - 2026-12-22
+
+- **Doors & gates** page: every UniFi Access decision (granted / denied, person, method, credential, door, reader or
+  camera, policy, denial reason) on one timeline with what the hubs did about it — unlock commands, gate operator,
+  lock and AUX relay pulses with their length, door / gate position sensors, exit buttons, emergency inputs,
+  intercom calls (answered / missed / rejected) and camera automations (line crossing, plate of interest → unlock,
+  webhooks, horn sounds). Effects are linked to the decision, call or button press that caused them.
+- "What happened at" box: type a time and a window to see everything around it, in order.
+- Hub ports are named after their doors and gates (read from the hubs' own configuration), and gate operator relays
+  show their configured action (full_open, full_close…).
+- Raw log panel in the event details: the event's own line with more context on demand, or the raw records of the
+  whole cause → effect chain.
+- Real names: UniFi masks names in support files, but some files keep them in clear text (user sync report,
+  intercom directory, logged-in users). They are matched by user id — or by a masked spelling that fits exactly one
+  person — and shown in Doors & gates, log lines, the context panel and the file viewer (sidebar switch to turn off).
+- Log search, Doors & gates and device timelines scroll as one page with the search bar pinned, so results get the
+  whole screen; totals and charts can be hidden.
+- Upload: a sidebar button and drag-and-drop anywhere; also accepts .tar.zst, .tar.xz and .tar.bz2; files that are
+  not archives are rejected, and a busy indexer is reported before the upload starts.
+- New "Door & gate events" tab on hub, reader, intercom and camera pages.
+
 ## [1.0.3] - 2026-12-18
 
 - The Updates page shows "up to date" straight after an update restart (the last check result is remembered).

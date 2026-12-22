@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__
+from . import catalog
 from . import db as D
 from . import indexer
 from .store import BadRequest, Bundle
@@ -28,6 +29,7 @@ ALLOWED_HOSTS = {'127.0.0.1', 'localhost', '[::1]'}
 # extra host names the UI may be reached by (e.g. a NAS running the Docker image): comma list, or * for any
 EXTRA_HOSTS = {h.strip().lower() for h in os.environ.get('USX_ALLOWED_HOSTS', '').split(',') if h.strip()}
 MAX_UPLOAD = 20 * 1024 ** 3
+UPLOAD_EXT = r'\.(tgz|tar\.gz|tar|zip|tar\.zst|tzst|tar\.xz|txz|tar\.bz2|tbz2?|gz|zst|xz|bz2)$'
 
 
 def list_bundles(cache_root: str) -> list[dict]:
@@ -297,11 +299,15 @@ def make_handler(app: App):
                 raise BadRequest('send the file as application/octet-stream')
             q = {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()}
             name = re.sub(r'[^A-Za-z0-9._-]+', '_', os.path.basename(q.get('name') or 'support.tgz'))[:120]
-            if not re.search(r'\.(tgz|tar\.gz|tar|zip)$', name, re.I):
-                raise BadRequest('expected a .tgz, .tar.gz, .tar or .zip support file')
+            if not re.search(UPLOAD_EXT, name, re.I):
+                raise BadRequest('expected a compressed support file: .tgz .tar.gz .tar .zip .tar.zst .tar.xz '
+                                 '.tar.bz2 (or .gz / .zst / .xz / .bz2 holding a tar)')
             n = int(self.headers.get('Content-Length') or 0)
             if n <= 0 or n > MAX_UPLOAD:
                 raise BadRequest('missing or oversized upload')
+            if app.indexing.get('running'):        # say so before receiving gigabytes we cannot use yet
+                self.close_connection = True
+                raise BadRequest('another bundle is being indexed — upload again when it is done')
             dest = os.path.join(app.upload_dir(), name)
             tmp = dest + '.part'
             left = n
@@ -315,6 +321,17 @@ def make_handler(app: App):
             if left:
                 os.remove(tmp)
                 raise BadRequest('upload interrupted')
+            with open(tmp, 'rb') as fh:
+                head = fh.read(1024)
+            kind = catalog.sniff(head)
+            if kind in catalog.COMPRESSORS:
+                inner = catalog.decompress_head(kind, path=tmp)
+                kind = 'tar' if len(inner) >= 262 and inner[257:262] == b'ustar' else \
+                    ('zip' if inner[:4] == b'PK\x03\x04' else None)
+            if kind not in ('tar', 'zip'):
+                os.remove(tmp)
+                raise BadRequest('that file is not an archive this app can open (expected tar or zip, '
+                                 'optionally gzip / zstd / xz / bzip2 compressed)')
             os.replace(tmp, dest)
             return self._json(app.start_index(dest))
 
@@ -355,6 +372,21 @@ def make_handler(app: App):
                 return self._json(b.context(int(q['rid']), int(q.get('before', 40)), int(q.get('after', 40))))
             if route == 'sources':
                 return self._json(b.source_list())
+            if route == 'names':
+                n = b.names()
+                return self._json({'masked': n['masked'], 'stats': n['stats']})
+            if route == 'access/info':
+                return self._json(b.access().info())
+            if route == 'access/events':
+                return self._json(b.access().events(q))
+            if route == 'access/summary':
+                return self._json(b.access().summary(q))
+            m = re.fullmatch(r'access/event/(\d+)', route)
+            if m:
+                try:
+                    return self._json(b.access().event(int(m.group(1))))
+                except KeyError:
+                    raise BadRequest('no such event')
             if route == 'signatures':
                 return self._json(b.signatures(q))
             if route == 'crashes':
