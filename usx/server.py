@@ -94,6 +94,8 @@ class App:
         if not os.path.exists(os.path.join(d, 'index.db')):
             raise BadRequest('unknown bundle')
         with self.lock:
+            if self.bundle is not None:
+                self.bundle.close()
             self.bundle = Bundle(d)
         self.remember()
 
@@ -114,7 +116,8 @@ class App:
             pass
         with self.lock:
             if self.bundle and os.path.abspath(self.bundle.dir) == d:
-                self.bundle = None
+                old, self.bundle = self.bundle, None
+                old.close()
         shutil.rmtree(d)
         # a bundle that was uploaded through the browser lives in the cache too: remove it with its index
         up = os.path.abspath(self.upload_dir())
@@ -134,6 +137,11 @@ class App:
         if done:
             self.select(os.path.basename(done))
             return {'switched': True}
+        target = os.path.abspath(indexer.bundle_dir(path, self.cache_root))
+        with self.lock:
+            if self.bundle and os.path.abspath(self.bundle.dir) == target:
+                old, self.bundle = self.bundle, None      # rebuilding the open bundle: let go of its files first
+                old.close()
         status = {'running': True, 'path': path, 'phase': 'starting', 'percent': 0, 'log': [], 'started': time.time()}
         self.indexing = status
 
@@ -392,7 +400,7 @@ def make_handler(app: App):
             if route == 'crashes':
                 return self._json({'files': b.crash_files()})
             if route == 'meta':
-                return self._json({'meta': {k: v for k, v in b.meta.items() if k != 'catalog_errors'},
+                return self._json({'meta': {k: v for k, v in b.meta.items() if k != 'catalog_errors' and v is not None},
                                    'console_tz': b.console_tz, 'ts_min': b.ts_min, 'ts_max': b.ts_max,
                                    'devices': [{'id': d['id'], 'name': d['name'], 'type': d['type'],
                                                 'mac': d['mac']} for d in b.devices.values()]})

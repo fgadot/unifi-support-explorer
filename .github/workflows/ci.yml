@@ -9,25 +9,41 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.12", "3.14"]
+        include:
+          - { os: ubuntu-latest, python: "3.10" }
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: macos-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.14" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.14" }
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Unit tests
-        run: python -m unittest discover -s tests -v
-      - name: Package builds and the command starts
+      - name: SQLite has full-text search
+        run: python -c "import sqlite3, sys; sqlite3.connect(':memory:').execute('create virtual table t using fts5(x)'); print(sys.version, sqlite3.sqlite_version)"
+      - name: Package installs and the command starts
         run: |
           python -m pip install --quiet build
           python -m build --wheel --outdir dist .
           python -m pip install --quiet dist/*.whl
           usx --version
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: End to end (index a bundle, serve, search, upload)
+        run: python tests/smoke_e2e.py
       - name: UI script parses
+        if: runner.os == 'Linux'
         run: node --check usx/static/app.js
 
   docker:

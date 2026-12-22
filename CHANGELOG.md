@@ -20,6 +20,10 @@
 - Upload: a sidebar button and drag-and-drop anywhere; also accepts .tar.zst, .tar.xz and .tar.bz2; files that are
   not archives are rejected, and a busy indexer is reported before the upload starts.
 - New "Door & gate events" tab on hub, reader, intercom and camera pages.
+- Windows: the time zone database (tzdata) is installed with the app, a missing one is reported instead of silently
+  reading local times as UTC, text files are read as UTF-8, open databases are closed before an index is rebuilt or
+  removed, updates ask for a restart instead of restarting in place, and `usx-run.cmd` launches a clone.
+- CI runs the unit tests and an end-to-end test (index, serve, search, upload) on Linux, macOS and Windows.
 
 ## [1.0.3] - 2026-12-18
 

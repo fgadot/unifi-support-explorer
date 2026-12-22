@@ -338,9 +338,15 @@ function overlay(title, text) {
 }
 async function installUpdate() {
   const from = S.update && S.update.version;
+  let res;
   try {
-    await apiPost('update/install', {});
+    res = await apiPost('update/install', {});
   } catch (e) { toast(e.message); loadVersion(); return; }
+  if (res && res.state === 'installed') {    // Windows: no in-place restart
+    overlay('Update installed', res.message + '.');
+    const o = $('#overlay'); const ll = o.querySelector('.loading-line'); if (ll) ll.remove();
+    return;
+  }
   overlay('Updating', `Installing v${S.update.latest.version} and restarting — the page reloads by itself.`);
   const t0 = Date.now();
   while (Date.now() - t0 < 180000) {

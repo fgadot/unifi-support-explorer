@@ -137,7 +137,7 @@ class Updater:
     # ------------------------------------------------------------------ settings
     def _load(self) -> dict:
         try:
-            with open(self.settings_path) as fh:
+            with open(self.settings_path, encoding='utf-8') as fh:
                 return json.load(fh)
         except (OSError, ValueError):
             return {}
@@ -146,7 +146,7 @@ class Updater:
         self.settings.update(kw)
         os.makedirs(os.path.dirname(self.settings_path), exist_ok=True)
         tmp = self.settings_path + '.tmp'
-        with open(tmp, 'w') as fh:
+        with open(tmp, 'w', encoding='utf-8') as fh:
             json.dump(self.settings, fh, indent=2)
         os.replace(tmp, self.settings_path)
 
@@ -233,6 +233,10 @@ class Updater:
             except Exception as e:
                 self.state, self.error = 'failed', f'install failed: {e}'
                 raise
+            if os.name == 'nt':
+                # Windows cannot replace a running process in place: the user starts the app again
+                self.state, self.message = 'installed', f'{latest["tag"]} installed — close UniFi Support Explorer and start it again'
+                return self.status()
             self.state, self.message = 'restarting', f'{latest["tag"]} installed, restarting…'
         threading.Timer(0.8, restart_cb).start()
         return self.status()
@@ -296,7 +300,7 @@ def install_release(latest: dict, root: str) -> str:
                 break
         if pkg is None:
             raise RuntimeError('the release archive does not contain the usx package')
-        with open(os.path.join(pkg, 'usx', '__init__.py')) as fh:
+        with open(os.path.join(pkg, 'usx', '__init__.py'), encoding='utf-8') as fh:
             init = fh.read()
         m = re.search(r"__version__\s*=\s*'([^']+)'", init)
         if not m or parse_version(m.group(1)) != parse_version(latest['version']):

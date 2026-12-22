@@ -107,7 +107,17 @@ class Bundle:
         if c is None:
             c = D.connect(self.db_path, readonly=True)
             self._local.con = c
+            self._all_cons = getattr(self, '_all_cons', []) + [c]
         return c
+
+    def close(self):
+        """Close every database handle (Windows will not delete or replace files that are still open)."""
+        for c in getattr(self, '_all_cons', []) + getattr(getattr(self, '_access', None), '_all_cons', []):
+            try:
+                c.close()
+            except Exception:
+                pass
+        self._all_cons = []
 
     def content_path(self, f: dict) -> str | None:
         if f.get('blob'):
@@ -849,6 +859,8 @@ class Bundle:
 
     def _health(self, summary):
         h = []
+        if self.meta.get('tz_warning') and self.meta['tz_warning'] != 'None':
+            h.append({'area': 'Times', 'item': 'time zone database', 'ok': False, 'detail': self.meta['tz_warning']})
         mdstat = self.read_vpath('system/storage/mdstat') or ''
         for m in re.finditer(r'^(md\d+)\s*:\s*(\w+)\s+(\w+)\s+([^\n]+)\n\s+(\d+) blocks.*?\[(\d+)/(\d+)\]\s*\[([U_]+)\]',
                              mdstat, re.M):

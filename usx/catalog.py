@@ -670,7 +670,7 @@ def detect_capture_time(source: str, nodes: list[dict], cache_dir: str) -> int |
         if n['kind'] == 'file' and n['vpath'].startswith('system/ubnt-report/trace-'):
             p = os.path.join(cache_dir, n['blob']) if n.get('blob') else n.get('disk_path')
             try:
-                ts = json.load(open(p))['meta']['timestamp']
+                ts = json.load(open(p, encoding='utf-8'))['meta']['timestamp']
                 return int(ts) * 1_000_000
             except Exception:
                 pass

@@ -89,7 +89,7 @@ def index_bundle(source: str, cache_root: str | None = None, workers: int | None
         trace_dir = os.path.join(source, 'system', 'ubnt-report')
         for name in sorted(os.listdir(trace_dir)) if os.path.isdir(trace_dir) else []:
             try:
-                ref_us = int(json.load(open(os.path.join(trace_dir, name)))['meta']['timestamp']) * 1_000_000
+                ref_us = int(json.load(open(os.path.join(trace_dir, name), encoding='utf-8'))['meta']['timestamp']) * 1_000_000
                 break
             except Exception:
                 pass
@@ -100,6 +100,16 @@ def index_bundle(source: str, cache_root: str | None = None, workers: int | None
     C.assign_apps_and_families(nodes)
     C.mark_duplicates(nodes, build_dir)
     console_tz = C.detect_console_tz(nodes, build_dir)
+    tz_warning = None
+    if console_tz not in ('UTC', 'Etc/UTC'):
+        try:
+            from zoneinfo import ZoneInfo
+            ZoneInfo(console_tz)
+        except Exception:
+            tz_warning = (f'The time zone database is missing on this computer, so "{console_tz}" cannot be used: '
+                          f'lines written without a UTC offset are read as UTC. Install it with: '
+                          f'python -m pip install tzdata — then re-index.')
+            log('WARNING: ' + tz_warning)
     C.decide_timezones(nodes, console_tz, ref_us)
     pr.phase('catalogued', nodes=len(nodes), materialised_mb=round(cat.bytes_materialised / 1e6))
 
@@ -156,7 +166,7 @@ def index_bundle(source: str, cache_root: str | None = None, workers: int | None
         'schema': D.SCHEMA_VERSION, 'source': source, 'signature': C.bundle_signature(source),
         'bundle_name': os.path.basename(source.rstrip('/')), 'capture_us': ref_us,
         'console_tz': console_tz, 'catalog_errors': json.dumps(cat.errors[:200]),
-        'indexed_at': int(time.time()), 'complete': '0',
+        'indexed_at': int(time.time()), 'complete': '0', 'tz_warning': tz_warning,
     }
     for k, v in meta.items():
         D.set_meta(con, k, v)

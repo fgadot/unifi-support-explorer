@@ -715,6 +715,7 @@ class AccessDB:
             c = sqlite3.connect(f'file:{self.path}?mode=ro', uri=True, check_same_thread=False)
             c.row_factory = sqlite3.Row
             self._local.con = c
+            self._all_cons = getattr(self, '_all_cons', []) + [c]
         return c
 
     def _where(self, p, with_group=True):

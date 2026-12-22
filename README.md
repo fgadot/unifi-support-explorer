@@ -15,6 +15,19 @@ It runs on your own machine: pure Python standard library, no external services,
 
 ## Install
 
+Runs on **Windows, macOS and Linux**, with or without Docker. Every push is tested end to end on all three (index a
+bundle, serve it, search it, upload) with Python 3.10 – 3.14.
+
+| | Needs | Install |
+|---|---|---|
+| macOS | Python 3.10+ (`brew install python`, or python.org — the macOS built-in 3.9 is too old) | one-line installer below |
+| Linux | Python 3.10+ (Ubuntu 22.04+, Debian 12+ and most current distros have it) | one-line installer below |
+| Windows | Python 3.10+ from python.org (tick *Add python.exe to PATH*) | `pipx install …` below, or `usx-run.cmd` from a clone |
+| any | Docker | `docker run …` below |
+
+Python 3.14 is recommended: it reads the few `.zst` rotated logs in a bundle by itself. On older Pythons those need
+the `zstd` program (`brew install zstd`, `apt install zstd`); without it they are listed but not indexed.
+
 Pick one. All of them can update themselves from this repository's releases (see [Updates](#updates)).
 
 ### macOS / Linux — one line
@@ -47,11 +60,16 @@ port without `127.0.0.1:` and set `USX_ALLOWED_HOSTS` to the host names you will
 pipx install git+https://github.com/fgadot/unifi-support-explorer
 ```
 
+On Windows: install Python from python.org, then in PowerShell `py -m pip install --user pipx`, `py -m pipx
+ensurepath`, open a new window and run the line above. Then `usx C:\Users\you\Downloads\support-XXXX-….tgz`.
+Updates install from the app's Updates page; restart the app afterwards.
+
 ### From a clone
 
 ```bash
 git clone https://github.com/fgadot/unifi-support-explorer && cd unifi-support-explorer
-./usx-run ~/Downloads/support-ABCD-1797557845000.tgz
+./usx-run ~/Downloads/support-ABCD-1797557845000.tgz        # macOS / Linux
+usx-run.cmd C:\Users\you\Downloads\support-ABCD-….tgz        # Windows (once: py -m pip install tzdata)
 ```
 
 ## Use
@@ -142,6 +160,7 @@ From a terminal: `usx update`. Turn checks off on the Updates page or with `USX_
 
 ```bash
 python3 -m unittest discover -s tests     # 51 tests, no dependencies
+python3 tests/smoke_e2e.py                # end to end: index, serve, search, upload
 ./usx-run serve                           # run from the checkout
 ```
 
