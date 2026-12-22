@@ -105,8 +105,14 @@ class ManagedInstallTests(unittest.TestCase):
             self.assertEqual(st['mode'], 'managed')
             self.assertTrue(st['can_install'])
             restarted = threading.Event()
-            up.install_and_restart(restarted.set)
-            self.assertTrue(restarted.wait(5))
+            after = up.install_and_restart(restarted.set)
+            if os.name == 'nt':
+                # Windows cannot replace a running process: the update installs, then asks for a restart
+                self.assertEqual(after['state'], 'installed')
+                self.assertIn('start it again', after['message'])
+                self.assertFalse(restarted.wait(1.5))
+            else:
+                self.assertTrue(restarted.wait(5))
             cur = os.path.realpath(os.path.join(self.tmp, 'app', 'current'))
             self.assertEqual(os.path.basename(cur), 'v9.9.9')
             self.assertTrue(os.path.exists(os.path.join(cur, 'usx', '__main__.py')))
