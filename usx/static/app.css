@@ -97,7 +97,7 @@ h3 { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
 .side-foot { margin-top: auto; display: grid; gap: 6px; }
 .field-label { font-size: 11px; color: var(--text-secondary); }
 .kbd-hint { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
-#main { overflow: auto; min-width: 0; outline: none; }
+#main { overflow: auto; min-width: 0; outline: none; padding-top: var(--stale-h, 0px); }
 .view { padding: 20px 24px 40px; max-width: 1680px; }
 .view.full { max-width: none; height: 100%; display: flex; flex-direction: column; padding-bottom: 0; }
 .view-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -478,3 +478,7 @@ mark { background: var(--hl-bg); color: var(--hl-ink); border-radius: 2px; paddi
 .ev-line:hover { background: var(--hover); text-decoration: none; }
 .ev-txt { font-size: 11.5px; overflow-wrap: anywhere; }
 .btn.primary.small { color: #fff; }
+
+#stale-banner { position: fixed; top: 0; left: 228px; right: 0; z-index: 160; background: color-mix(in srgb, var(--warning) 22%, var(--surface-2));
+  border-bottom: 1px solid var(--warning); padding: 8px 16px; font-size: 12.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 900px) { #stale-banner { left: 0; } }

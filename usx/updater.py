@@ -165,6 +165,7 @@ class Updater:
             'error': self.error, 'last_check': int(self.last_check) or None, 'latest': latest,
             'update_available': avail, 'can_install': avail and mode in ('managed', 'git', 'pip'),
             'instructions': self.instructions(mode, latest),
+            'disk_version': disk_version(),
         }
 
     @staticmethod
@@ -333,6 +334,17 @@ def prune(root: str, keep=3):
     for t in tags[keep:]:
         if t != cur:
             shutil.rmtree(os.path.join(versions, t), ignore_errors=True)
+
+
+def disk_version() -> str | None:
+    """The version of the code now on disk; differs from __version__ when files changed under a running server
+    (git pull, iCloud sync, a manual copy) and a restart is needed to load them."""
+    try:
+        with open(os.path.join(APP_ROOT, 'usx', '__init__.py'), encoding='utf-8') as fh:
+            m = re.search(r"__version__\s*=\s*'([^']+)'", fh.read())
+        return m.group(1) if m else None
+    except OSError:
+        return None
 
 
 def restart_process():

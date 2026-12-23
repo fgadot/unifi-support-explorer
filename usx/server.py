@@ -275,6 +275,11 @@ def make_handler(app: App):
             try:
                 if path == '/api/bundles/open':
                     return self._json(app.start_index(body.get('path', ''), bool(body.get('force'))))
+                if path == '/api/restart':
+                    if app.indexing.get('running'):
+                        raise BadRequest('a bundle is being indexed; restart when it is done')
+                    threading.Timer(0.6, restart_process).start()
+                    return self._json({'restarting': True})
                 if path == '/api/update/check':
                     return self._json(app.updater.check(force=True))
                 if path == '/api/update/install':
@@ -432,7 +437,8 @@ def make_handler(app: App):
                     return self._json(b.subtree_stats(fid))
                 if sub == 'raw':
                     return self._raw(b, fid)
-            return self._err(404, 'unknown endpoint')
+            return self._err(404, f'unknown endpoint — this server runs version {__version__}; if the page is newer, '
+                                  f'restart the app so it loads the new code')
 
         def _raw(self, b: Bundle, fid: int):
             f = b.files.get(fid)

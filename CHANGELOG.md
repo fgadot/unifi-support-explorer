@@ -16,6 +16,8 @@
   the relay pulses and the second looked like the gate had not moved. Each pulse now belongs to its nearest trigger,
   and an entry with no pulse of its own right after an opening (exit button after a badge, plate re-read during the
   LPR cool-down) is shown as "already opened", not as a failure.
+- When the page is newer than the server answering it (files updated by a git pull, a sync or a copy while the app
+  kept running), a banner says so and offers **Restart now**, instead of new pages failing with "unknown endpoint".
 
 ## [1.1.0] - 2026-12-22
 

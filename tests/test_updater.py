@@ -73,6 +73,19 @@ class FakeGitHub:
 
 
 class VersionTests(unittest.TestCase):
+    def test_ui_version_matches_package(self):
+        import re
+        from usx import __version__
+        js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'usx', 'static', 'app.js'),
+                  encoding='utf-8').read()
+        m = re.search(r"const UI_VERSION = '([^']+)'", js)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), __version__, 'bump UI_VERSION in usx/static/app.js together with usx/__init__.py')
+
+    def test_disk_version(self):
+        from usx import __version__
+        self.assertEqual(U.disk_version(), __version__)
+
     def test_ordering(self):
         self.assertTrue(U.is_newer('1.0.1', '1.0.0'))
         self.assertTrue(U.is_newer('v1.10.0', '1.9.9'))

@@ -1,6 +1,8 @@
 /* UniFi Support Explorer — single-page UI (no dependencies).
    All bundle content is inserted with textContent / text nodes, never as HTML. */
 'use strict';
+// must equal usx.__version__ (checked by the tests); lets the page notice a server still running older code
+const UI_VERSION = '1.2.0';
 
 // ====================================================================== utilities
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -198,6 +200,7 @@ async function api(path, params, channel) {
   }
   const r = await fetch('/api/' + path + qs, { signal });
   const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (r.status === 404 && String(j.error || '').startsWith('unknown endpoint')) loadVersion();
   if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
 }
@@ -328,7 +331,50 @@ async function loadVersion(force) {
   clear(el);
   el.appendChild(document.createTextNode('v' + S.update.version));
   if (S.update.update_available) el.appendChild(h('span', { class: 'upd' }, 'Update v' + S.update.latest.version));
+  staleBanner(S.update);
   return S.update;
+}
+function cmpVer(a, b) {
+  const pa = String(a || '0').split(/[.-]/).map(n => parseInt(n, 10) || 0), pb = String(b || '0').split(/[.-]/).map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  return 0;
+}
+// the banner is fixed above the scrolling #main: pad #main by its height so it never hides the page head
+function fitBanner() {
+  const b = $('#stale-banner');
+  document.documentElement.style.setProperty('--stale-h', b ? b.offsetHeight + 'px' : '0px');
+}
+window.addEventListener('resize', fitBanner);
+// the page files are read from disk on every request but the server's code is loaded once: after a git pull, an
+// iCloud sync or a manual copy the page can be newer than the server answering it — say so instead of failing oddly
+function staleBanner(v) {
+  let b = $('#stale-banner');
+  const serverOld = cmpVer(v.version, UI_VERSION) < 0, diskNewer = v.disk_version && cmpVer(v.disk_version, v.version) > 0;
+  if (!serverOld && !diskNewer && cmpVer(v.version, UI_VERSION) <= 0) { if (b) { b.remove(); fitBanner(); } return; }
+  if (!b) { b = h('div', { id: 'stale-banner', role: 'status' }); document.body.appendChild(b); }
+  clear(b);
+  requestAnimationFrame(fitBanner);
+  if (cmpVer(v.version, UI_VERSION) > 0) {
+    append(b, [h('b', null, 'This page is older than the app (v' + v.version + ').'), ' Reload it to get the current version. ',
+      h('button', { class: 'btn small', type: 'button', onclick: () => location.reload() }, 'Reload')]);
+    return;
+  }
+  append(b, [h('b', null, `The app server is still running v${v.version}`), `, but this page is v${UI_VERSION}${v.disk_version && v.disk_version !== v.version ? ` and v${v.disk_version} is installed` : ''}. `,
+    'New pages will not work until the server restarts. ',
+    h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
+      try { await apiPost('restart', {}); } catch (e) {
+        toast(e.message.includes('unknown endpoint') ? 'This older server cannot restart itself — stop it (Ctrl+C in its window) and start it again' : e.message);
+        return;
+      }
+      overlay('Restarting', 'Loading the new code — the page reloads by itself.');
+      const t0 = Date.now();
+      while (Date.now() - t0 < 60000) {
+        await new Promise(r => setTimeout(r, 1200));
+        try { const nv = await (await fetch('/api/version', { cache: 'no-store' })).json(); if (cmpVer(nv.version, v.version) !== 0 || nv.version === UI_VERSION) { location.reload(); return; } } catch { /* restarting */ }
+      }
+      overlay('Still restarting?', 'Start the app again by hand.');
+    } }, 'Restart now'),
+    h('span', { class: 'faint', style: { marginLeft: '8px' } }, 'If you reach this app through an SSH tunnel, check the tunnel is not pointing at another copy.')]);
 }
 function overlay(title, text) {
   let o = $('#overlay');
