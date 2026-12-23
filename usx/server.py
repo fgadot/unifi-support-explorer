@@ -383,6 +383,15 @@ def make_handler(app: App):
             if route == 'names':
                 n = b.names()
                 return self._json({'masked': n['masked'], 'stats': n['stats']})
+            if route == 'incident':
+                from . import incident as INC
+                if not q.get('at'):
+                    raise BadRequest('give the time of the incident (at=…)')
+                return self._json(INC.investigate(b, int(q['at']), int(q.get('win') or 900000), q.get('door') or None,
+                                                  int(q['device']) if q.get('device') else None))
+            if route == 'incidents':
+                from . import incident as INC
+                return self._json({'candidates': INC.candidates(b, int(q.get('limit') or 80))})
             if route == 'access/info':
                 return self._json(b.access().info())
             if route == 'access/events':

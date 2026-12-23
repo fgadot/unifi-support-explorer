@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.2.0] - 2026-12-23
+
+- **Incidents** page: say when something went wrong (and optionally which gate or device) and get everything that
+  happened around that moment from every log, with what stands out first — granted entries that made no relay move,
+  devices that lost their connection or went silent, firmware updates, unusual bursts of errors, error patterns seen
+  for the first time, console restarts and link changes. A swimlane timeline puts Access decisions, hub relays,
+  connection status and each related device's log activity on one clock; drag to zoom, click a mark to dig in.
+- **Moments worth a look**: the same page lists candidate incidents found automatically across the bundle.
+- **Investigate this moment** from any Doors & gates event, log line or device page.
+- Doors & gates now shows **device status**: hubs, readers and intercoms losing or regaining their connection to the
+  Access controller, and firmware updates. Hubs that share a name (several "UA Hub Gate") are told apart from their
+  attached devices.
+- Fix: when two triggers came within a few seconds (e.g. a remote unlock then a plate read), the first one took all
+  the relay pulses and the second looked like the gate had not moved. Each pulse now belongs to its nearest trigger,
+  and an entry with no pulse of its own right after an opening (exit button after a badge, plate re-read during the
+  LPR cool-down) is shown as "already opened", not as a failure.
+
 ## [1.1.0] - 2026-12-22
 
 - **Doors & gates** page: every UniFi Access decision (granted / denied, person, method, credential, door, reader or

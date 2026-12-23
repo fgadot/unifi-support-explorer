@@ -5,9 +5,9 @@
 // ====================================================================== utilities
 const $ = (sel, root = document) => root.querySelector(sel);
 
+const SVG_TAGS = new Set(['svg', 'path', 'rect', 'g', 'line', 'text', 'polyline', 'circle', 'ellipse', 'polygon', 'defs', 'pattern', 'title', 'tspan']);
 function h(tag, props, ...kids) {
-  const el = tag === 'svg' || tag === 'path' || tag === 'rect' || tag === 'g' || tag === 'line' || tag === 'text' || tag === 'polyline'
-    ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  const el = SVG_TAGS.has(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   if (props) {
     for (const [k, v] of Object.entries(props)) {
       if (v == null || v === false) continue;
@@ -167,6 +167,7 @@ const ICONS = {
   lockev: `<svg viewBox="0 0 24 24" ${P}><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`,
   phone: `<svg viewBox="0 0 24 24" ${P}><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>`,
   auto: `<svg viewBox="0 0 24 24" ${P}><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg>`,
+  incident: `<svg viewBox="0 0 24 24" ${P}><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v3.5M11 14h.01"/></svg>`,
   ok: `<svg viewBox="0 0 24 24" fill="none" stroke="var(--good)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>`,
   bad: `<svg viewBox="0 0 24 24" fill="none" stroke="var(--critical)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>`,
 };
@@ -1015,6 +1016,7 @@ function LogExplorer(host, { state, fixedDevice = null, onState }) {
         f.source ? h('span', { class: 'muted' }, f.source) : null,
         f.tz ? h('span', { class: 'faint', title: 'Timezone used for timestamps written without an offset in this file' }, 'file tz: ' + f.tz + (f.tz_confident ? '' : ' (guessed)')) : null),
       h('div', { class: 'row' },
+        rec.ts != null ? h('a', { class: 'btn small primary', href: hashFor('incident', null, { at: rec.ts, win: 900000, device: f.device_id || (fixedDevice || '') }) }, 'Investigate this moment') : null,
         h('a', { class: 'btn small', href: hashFor('files', f.id, { line: rec.line }) }, 'Open in file'),
         f.indexed ? h('button', { class: 'btn small', type: 'button', onclick: () => { st.files = String(f.id); refresh(); } }, 'Only this file') : null,
         rec.src ? h('button', { class: 'btn small', type: 'button', onclick: () => { st.srcs = String(rec.src); st.files = ''; refresh(); } }, 'Only this source') : null,
@@ -1483,7 +1485,8 @@ VIEWS.device = async (main, r) => {
   ].filter(Boolean);
   const head = h('div', { class: 'dev-head' },
     h('div', { class: 'dev-icon' }, icon(d.type)),
-    h('div', { style: { minWidth: '260px' } }, h('div', { class: 'row' }, h('h1', null, d.name), d.state ? statusBadge(d.state) : null),
+    h('div', { style: { minWidth: '260px' } }, h('div', { class: 'row' }, h('h1', null, d.name), d.state ? statusBadge(d.state) : null,
+      h('a', { class: 'btn small', href: hashFor('incident', null, { device: d.id }), title: 'Look at everything around a moment, focused on this device' }, icon('incident'), 'Investigate a moment')),
       h('div', { class: 'muted' }, [d.type_label, d.model, ...(d.sources || []).map(s => 'from ' + s)].filter(Boolean).join(' · '))),
     h('div', { class: 'facts' }, facts.map(([k, val]) => h('div', { class: 'fact' }, h('div', { class: 'fk' }, k), h('div', { class: 'fv' + (/^(MAC|IP|Firmware)$/.test(k) ? ' mono' : '') }, val || '—')))));
   const tabs = h('div', { class: 'tabs' });
@@ -2096,6 +2099,7 @@ function AccessExplorer(host, { state, fixedDevice = null, onState }) {
       h('div', { class: 'ctx-head' },
         h('div', { class: 'row' }, evBadge(e), h('b', null, evMain(e)), h('span', { class: 'spacer' }), h('button', { class: 'btn ghost small', type: 'button', onclick: () => { closeDrawer(); if (selRow) selRow.classList.remove('sel'); } }, '✕')),
         h('div', { class: 'row' },
+          h('a', { class: 'btn small primary', href: hashFor('incident', null, { at: e.ts, win: 900000, door: e.door || '', device: e.door ? '' : (e.device ? e.device.id : '') }) }, 'Investigate this moment'),
           h('a', { class: 'btn small', href: hashFor('logs', null, { from: w0, to: w1 }) }, 'All logs ± 1 min'),
           e.device ? h('a', { class: 'btn small', href: hashFor('device', e.device.id, { from: w0, to: w1 }) }, 'Device logs ± 1 min') : null,
           src.file_id ? h('a', { class: 'btn small', href: hashFor('files', src.file_id, { line: src.line }) }, 'Open source file') : null)),
@@ -2153,6 +2157,303 @@ function setupUpload() {
   window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) shade.hidden = true; });
   window.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; shade.hidden = true; if (!e.target.closest('.dropzone')) startUpload(e.dataTransfer.files[0]); });
 }
+
+// ====================================================================== incidents
+const INC_WINDOWS = [[300000, '± 5 min'], [900000, '± 15 min'], [1800000, '± 30 min'], [3600000, '± 1 hour'], [7200000, '± 2 hours'], [21600000, '± 6 hours']];
+function fmtFinding(f, refDay) {
+  return f.text.replace(/\{(t\d+)\}/g, (m, k) => {
+    const ms = f.times && f.times[k];
+    if (ms == null) return m;
+    const full = fmtTs(ms);
+    return full.slice(0, 10) === refDay ? full.slice(11) : full.slice(5);
+  });
+}
+function sevIcon(sev) {
+  const map = { bad: ['denied', 'ev-denied', 'Problem'], warn: ['incident', 'ev-warn', 'Worth checking'], info: ['sensor', 'ev-io', 'Note'], good: ['granted', 'ev-granted', 'OK'] };
+  const [ic, cls, label] = map[sev] || map.info;
+  return h('span', { class: 'ev-badge ' + cls, title: label }, icon(ic, 'evi'), label);
+}
+
+function IncidentTimeline(data, { onZoom, onPick }) {
+  const root = h('div', { class: 'itl' });
+  const lanes = [];
+  const g = data.gate;
+  if (g && g.decisions.length) lanes.push({ kind: 'decisions', label: 'Access decisions', h: 26, items: g.decisions });
+  if (g && g.relays && g.relays.length) lanes.push({ kind: 'relays', label: 'Hub relays & inputs', h: 24, items: g.relays });
+  const sts = (data.statuses || []).filter(x => x.focus);
+  if (sts.length) lanes.push({ kind: 'status', label: 'Connection & firmware', h: 24, items: sts });
+  for (const ln of data.lanes) lanes.push({ kind: 'activity', label: ln.device.name, sub: 'log lines mentioning it', h: 30, hist: ln.hist, device: ln.device,
+    silences: (data.silences || []).filter(x => x.device.id === ln.device.id) });
+  if (data.all_hist) lanes.push({ kind: 'activity', label: 'All logs', sub: 'whole bundle', h: 30, hist: data.all_hist, silences: [] });
+  const legend = h('div', { class: 'legend', style: { marginBottom: '6px' } },
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--granted)', borderRadius: '50%' } }), 'Granted'),
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--critical)', borderRadius: '50%' } }), 'Denied'),
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'transparent', border: '2px solid var(--critical)', borderRadius: '50%' } }), 'Granted, no relay pulse'),
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--text-secondary)', width: '3px' } }), 'Relay pulse'),
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'color-mix(in srgb, var(--critical) 22%, transparent)' } }), 'Lost connection'),
+    h('span', { class: 'key' }, h('span', { class: 'sw hatch' }), 'Silent'),
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--critical)' } }), 'Errors'),
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--warning)' } }), 'Warnings'),
+    h('span', { class: 'key' }, h('span', { class: 'sw', style: { background: 'var(--sev-other)' } }), 'Other lines'));
+  const svgWrap = h('div');
+  append(root, [legend, svgWrap]);
+  const NS = 'http://www.w3.org/2000/svg';
+  function render() {
+    clear(svgWrap);
+    const W = Math.max(520, svgWrap.clientWidth || root.clientWidth || 900);
+    const L = 190, R = 12, TOP = 18, AX = 22;
+    const H = TOP + lanes.reduce((a, l) => a + l.h + 8, 0) + AX;
+    const pw = W - L - R;
+    const x = t => L + ((t - data.from) / (data.to - data.from)) * pw;
+    const svg = h('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Incident timeline' });
+    const defs = document.createElementNS(NS, 'defs');
+    defs.innerHTML = '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-muted)" stroke-width="1.5"/></pattern>';
+    svg.appendChild(defs);
+    // time axis
+    const span = data.to - data.from;
+    const step = [60000, 120000, 300000, 600000, 900000, 1800000, 3600000, 7200000].find(s0 => span / s0 <= 10) || 7200000;
+    for (let t = Math.ceil(data.from / step) * step; t <= data.to; t += step) {
+      const xx = Math.round(x(t)) + 0.5;
+      svg.appendChild(h('line', { class: 'grid-line', x1: xx, x2: xx, y1: TOP, y2: H - AX }));
+      const tx = h('text', { class: 'tick', x: xx, y: H - 6, 'text-anchor': 'middle' }); tx.textContent = fmtTs(t, { sec: false }).slice(11); svg.appendChild(tx);
+    }
+    let y = TOP;
+    const tipFor = (node, content) => {
+      node.addEventListener('mouseenter', ev => showTip(ev, content()));
+      node.addEventListener('mousemove', ev => showTip(ev, content()));
+      node.addEventListener('mouseleave', hideTip);
+    };
+    for (const ln of lanes) {
+      const mid = y + ln.h / 2;
+      const lab = h('text', { class: 'lane-label', x: 8, y: ln.sub ? mid - 2 : mid + 4 }); lab.textContent = ln.label.length > 26 ? ln.label.slice(0, 25) + '…' : ln.label; svg.appendChild(lab);
+      if (ln.sub) { const sb = h('text', { class: 'lane-sub', x: 8, y: mid + 11 }); sb.textContent = ln.sub; svg.appendChild(sb); }
+      svg.appendChild(h('line', { class: 'base-line', x1: L, x2: W - R, y1: y + ln.h + 0.5, y2: y + ln.h + 0.5 }));
+      if (ln.kind === 'activity') {
+        const hh = ln.hist, n = hh.counts.length, bw = pw * hh.bucket_ms / span;
+        const max = Math.max(1, ...hh.counts.map(c => c[0] + c[1] + c[2]));
+        for (const si of ln.silences) {
+          const r0 = h('rect', { x: x(si.from), y: y + 1, width: Math.max(2, x(si.to) - x(si.from)), height: ln.h - 2, fill: 'url(#hatch)', opacity: 0.8 });
+          tipFor(r0, () => h('div', null, h('div', { class: 'tt-title' }, `${fmtTs(si.from).slice(11)} → ${fmtTs(si.to).slice(11)}`), `${ln.label} silent for ${si.minutes} min (normally ${si.normal_per_min}/min)`));
+          svg.appendChild(r0);
+        }
+        hh.counts.forEach((c, i) => {
+          const tot = c[0] + c[1] + c[2];
+          if (!tot) return;
+          const x0 = x(hh.t0 + i * hh.bucket_ms), w = Math.max(1, bw - (bw > 4 ? 1 : 0));
+          let yb = y + ln.h;
+          const grp = h('g');
+          for (const [v, cls] of [[c[2], 's-err'], [c[1], 's-warn'], [c[0], 's-other']]) {
+            if (!v) continue;
+            const hgt = Math.max(1, (v / max) * (ln.h - 3));
+            grp.appendChild(h('rect', { class: cls, x: x0, y: yb - hgt, width: w, height: hgt }));
+            yb -= hgt;
+          }
+          tipFor(grp, () => h('div', null, h('div', { class: 'tt-title' }, `${ln.label} · ${fmtTs(hh.t0 + i * hh.bucket_ms).slice(11)} (+${Math.round(hh.bucket_ms / 1000)} s)`),
+            h('div', { class: 'tt-row' }, h('b', null, fmtN(tot)), h('span', { class: 'muted' }, 'lines')), c[2] ? h('div', { class: 'tt-row' }, h('b', null, fmtN(c[2])), h('span', { class: 'muted' }, 'errors')) : null,
+            c[1] ? h('div', { class: 'tt-row' }, h('b', null, fmtN(c[1])), h('span', { class: 'muted' }, 'warnings')) : null));
+          if (ln.device) grp.addEventListener('click', () => onPick && onPick({ type: 'activity', device: ln.device, ts: hh.t0 + i * hh.bucket_ms, span: hh.bucket_ms }));
+          svg.appendChild(grp);
+        });
+      } else if (ln.kind === 'status') {
+        // shade outages: from a "bad" change to the next recovery of the same device
+        const open = {};
+        for (const e of ln.items) {
+          const key = (e.device || {}).name || e.extra.name;
+          if (e.method === 'bad' && open[key] == null) open[key] = e.ts;
+          else if (e.extra.to === 'managed_connected' && open[key] != null) {
+            svg.appendChild(h('rect', { x: x(open[key]), y: y + 2, width: Math.max(2, x(e.ts) - x(open[key])), height: ln.h - 4, class: 'outage' }));
+            delete open[key];
+          }
+        }
+        for (const k of Object.keys(open)) svg.appendChild(h('rect', { x: x(open[k]), y: y + 2, width: Math.max(2, x(data.to) - x(open[k])), height: ln.h - 4, class: 'outage' }));
+        for (const e of ln.items) {
+          const cx = x(e.ts);
+          const shape = e.method === 'bad' ? `M${cx - 5},${mid - 4} L${cx + 5},${mid - 4} L${cx},${mid + 5} Z` : e.method === 'recovered' ? `M${cx - 5},${mid + 4} L${cx + 5},${mid + 4} L${cx},${mid - 5} Z`
+            : `M${cx},${mid - 5} L${cx + 5},${mid} L${cx},${mid + 5} L${cx - 5},${mid} Z`;
+          const m0 = h('path', { d: shape, class: 'mk mk-' + (e.method === 'bad' ? 'bad' : e.method === 'recovered' ? 'ok' : e.method === 'upgrade' ? 'warn' : 'other') });
+          tipFor(m0, () => h('div', null, h('div', { class: 'tt-title' }, fmtTs(e.ts).slice(11)), h('b', null, (e.device || {}).name || e.extra.name), h('div', null, e.detail), e.extra.resolved ? h('div', { class: 'muted' }, e.extra.resolved) : null));
+          m0.addEventListener('click', () => onPick && onPick({ type: 'status', ev: e }));
+          svg.appendChild(m0);
+        }
+      } else {
+        for (const e of ln.items) {
+          const cx = x(e.ts);
+          let m0;
+          if (ln.kind === 'decisions') {
+            if (e.result === 'denied') m0 = h('path', { d: `M${cx - 4},${mid - 4} L${cx + 4},${mid + 4} M${cx + 4},${mid - 4} L${cx - 4},${mid + 4}`, class: 'mk-x' });
+            else m0 = h('circle', { cx, cy: mid, r: 4.5, class: e.no_effect ? 'mk-ring' : 'mk-gra' });
+          } else {
+            m0 = e.kind === 'output' ? h('rect', { x: cx - 1, y: mid - 7, width: 2.5, height: 14, class: 'mk-tick' }) : h('rect', { x: cx - 3, y: mid - 3, width: 6, height: 6, class: 'mk-other', rx: 1 });
+          }
+          const hit = h('g', { class: 'mk-hit' }, m0, h('rect', { x: cx - 7, y: y, width: 14, height: ln.h, fill: 'transparent' }));
+          tipFor(hit, () => h('div', null, h('div', { class: 'tt-title' }, fmtTs(e.ts).slice(11)), evBadge(e), ' ', h('b', null, evMain(e)),
+            e.door ? h('div', { class: 'muted' }, e.door) : null,
+            ln.kind === 'decisions' ? h('div', { class: 'muted' }, !e.relay_known ? 'relay history not in this bundle' : e.effect_count ? `${e.effect_count} relay pulse${e.effect_count > 1 ? 's' : ''} followed` : (e.result === 'granted' ? 'NO relay pulse followed' : '')) : null));
+          hit.addEventListener('click', () => onPick && onPick({ type: 'event', ev: e }));
+          svg.appendChild(hit);
+        }
+      }
+      y += ln.h + 8;
+    }
+    // reported time
+    const ax = Math.round(x(data.at)) + 0.5;
+    svg.appendChild(h('line', { class: 'ref-line', x1: ax, x2: ax, y1: TOP - 4, y2: H - AX }));
+    const rl = h('text', { class: 'ref-label', x: ax + 4, y: 11 }); rl.textContent = 'reported ' + fmtTs(data.at, { sec: false }).slice(11); svg.appendChild(rl);
+    // crosshair + drag to zoom
+    const cross = h('line', { class: 'cross', x1: 0, x2: 0, y1: TOP, y2: H - AX, visibility: 'hidden' });
+    const brush = h('rect', { class: 'brush', y: TOP, height: H - AX - TOP, x: 0, width: 0, visibility: 'hidden' });
+    svg.appendChild(cross); svg.appendChild(brush);
+    const tAt = ev => { const r = svg.getBoundingClientRect(); const px = (ev.clientX - r.left) * (W / r.width); return [px, data.from + ((px - L) / pw) * span]; };
+    let drag = null;
+    svg.addEventListener('mousemove', ev => {
+      const [px] = tAt(ev);
+      if (px < L || px > W - R) { cross.setAttribute('visibility', 'hidden'); return; }
+      cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+      if (drag != null) { brush.setAttribute('x', Math.min(drag, px)); brush.setAttribute('width', Math.abs(px - drag)); brush.setAttribute('visibility', 'visible'); }
+    });
+    svg.addEventListener('mouseleave', () => cross.setAttribute('visibility', 'hidden'));
+    svg.addEventListener('mousedown', ev => { const [px] = tAt(ev); if (px >= L && !ev.target.closest('.mk-hit')) { drag = px; ev.preventDefault(); } });
+    window.addEventListener('mouseup', ev => {
+      if (drag == null) return;
+      const [px] = tAt(ev); const a = Math.min(drag, px), b = Math.max(drag, px); drag = null; brush.setAttribute('visibility', 'hidden');
+      if (b - a > 8 && onZoom) onZoom(data.from + ((a - L) / pw) * span, data.from + ((b - L) / pw) * span);
+    });
+    svgWrap.appendChild(svg);
+  }
+  const ro = new ResizeObserver(debounce(render, 80)); ro.observe(root);
+  return { el: root, destroy: () => ro.disconnect() };
+}
+
+VIEWS.incident = async (main, r) => {
+  const v = h('div', { class: 'view' });
+  main.appendChild(v);
+  const p = r.params;
+  const info = await accessInfo().catch(() => null);
+  const atIn = h('input', { type: 'text', class: 'mono', placeholder: 'YYYY-MM-DD HH:MM', style: { width: '160px' }, value: p.at ? fmtTs(+p.at, { sec: false }) : '' });
+  const winSel = h('select', null, INC_WINDOWS.map(([val, l]) => h('option', { value: val, selected: String(val) === (p.win || '900000') }, l)));
+  const focusSel = h('select', { style: { maxWidth: '280px' } }, h('option', { value: '' }, 'Whole system (no focus)'),
+    info && info.doors.length ? h('optgroup', { label: 'Doors & gates' }, info.doors.map(d => h('option', { value: 'door:' + d.door, selected: p.door === d.door }, d.door))) : null,
+    h('optgroup', { label: 'Devices' }, S.meta.devices.map(d => h('option', { value: 'device:' + d.id, selected: String(d.id) === p.device }, d.name))));
+  const go_ = () => {
+    const t = wallToUtc(atIn.value.trim());
+    if (t == null) { toast('Type when it happened as YYYY-MM-DD HH:MM'); atIn.focus(); return; }
+    const [k, ...rest] = focusSel.value.split(':'); const val = rest.join(':');
+    go('incident', null, { at: t, win: winSel.value, door: k === 'door' ? val : '', device: k === 'device' ? val : '' });
+  };
+  atIn.addEventListener('keydown', e => { if (e.key === 'Enter') go_(); });
+  const capture = +S.meta.meta.capture_us / 1000;
+  append(v, [
+    h('div', { class: 'view-head' }, h('div', null, h('h1', null, 'Incidents'),
+      h('div', { class: 'sub' }, 'Say when something went wrong — and optionally which gate or device. Everything that happened around that moment is pulled from every log, and what stands out comes first.'))),
+    h('div', { class: 'card', style: { marginBottom: '14px' } },
+      h('div', { class: 'lx-filters' }, h('b', null, 'When did it happen?'), atIn, winSel, h('span', { class: 'muted' }, 'focus'), focusSel,
+        h('button', { class: 'btn primary', type: 'button', onclick: go_ }, 'Investigate')),
+      h('div', { class: 'faint', style: { fontSize: '12px', marginTop: '6px' } },
+        `This bundle covers ${fmtTs(S.meta.ts_min, { sec: false })} → ${fmtTs(S.meta.ts_max, { sec: false })} ${tzShort()} (captured ${fmtTs(capture, { sec: false })}). `,
+        info && info.coverage.output ? `Hub relay history: ${fmtTs(info.coverage.output.from, { sec: false })} → ${fmtTs(info.coverage.output.to, { sec: false })}. ` : '',
+        'For an incident after the capture time, download a new support file and drop it on this page.')),
+  ]);
+  if (!p.at) {
+    const card = h('div', { class: 'card' }, h('h2', null, 'Moments worth a look'), h('div', { class: 'muted', style: { margin: '4px 0 10px', fontSize: '12.5px' } },
+      'Found automatically: gates that granted entry but did not move, devices that lost their connection, bursts of denials, error spikes, console restarts.'), loadingLine());
+    v.appendChild(card);
+    const res = await api('incidents');
+    card.lastChild.remove();
+    if (!res.candidates.length) { card.appendChild(emptyState('Nothing stands out', 'No gaps, drop-offs, denial bursts or spikes were found in this bundle.')); return; }
+    card.appendChild(h('table', { class: 'tbl' }, h('tbody', null, res.candidates.map(c => {
+      const win = Math.max(900000, Math.min(21600000, (c.to - c.from) / 2 + 600000));
+      const near = INC_WINDOWS.find(([w]) => w >= win) || INC_WINDOWS[INC_WINDOWS.length - 1];
+      const params = { at: Math.round((c.from + c.to) / 2), win: near[0], door: c.door || '', device: c.device || '' };
+      return h('tr', { class: 'click', onclick: () => go('incident', null, params) },
+        h('td', { class: 'num nowrap muted' }, fmtTs(c.from, { sec: false })), h('td', null, sevIcon(c.severity)),
+        h('td', null, c.text), h('td', { class: 'r' }, h('button', { class: 'btn small', type: 'button' }, 'Investigate')));
+    }))));
+    return;
+  }
+  const body = h('div');
+  v.appendChild(body);
+  body.appendChild(loadingLine());
+  let d;
+  try { d = await api('incident', { at: p.at, win: p.win || 900000, door: p.door || '', device: p.device || '' }); }
+  catch (e) { clear(body); body.appendChild(h('div', { class: 'err-box' }, e.message)); return; }
+  clear(body);
+  const refDay = fmtTs(d.at).slice(0, 10);
+  const winLabel = (INC_WINDOWS.find(([w]) => w === d.win) || [0, `± ${Math.round(d.win / 60000)} min`])[1];
+  const findingsCard = h('div', { class: 'card', style: { marginBottom: '14px' } },
+    h('div', { class: 'card-head' }, h('h2', null, 'What stands out'), h('span', { class: 'spacer' }),
+      h('a', { class: 'btn small', href: hashFor('logs', null, { from: d.from, to: d.to }) }, 'All logs in this window'),
+      h('a', { class: 'btn small', href: hashFor('access', null, { from: d.from, to: d.to }) }, 'Doors & gates in this window'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => {
+        const lines = [`Incident around ${fmtTs(d.at)} ${tzShort()} (${winLabel})${d.focus_name ? ' — ' + d.focus_name : ''}`, ...d.findings.map(f => `- ${fmtFinding(f, refDay)}`)];
+        navigator.clipboard.writeText(lines.join('\n')).then(() => toast('Findings copied'));
+      } }, 'Copy findings')),
+    h('div', { class: 'muted', style: { fontSize: '12.5px', marginBottom: '8px' } },
+      `Around ${fmtTs(d.at, { sec: false })} ${tzShort()} ${winLabel}`, d.focus_name ? ` · focus: ${d.focus_name}` : ' · whole system',
+      d.devices.length ? ' · related devices: ' : '', d.devices.map((x, i) => [i ? ', ' : '', devLink(x)])),
+    d.findings.length ? h('div', { class: 'findings' }, d.findings.map(f => h('div', { class: 'finding' }, sevIcon(f.severity), h('div', null, fmtFinding(f, refDay)))))
+      : emptyState('Nothing unusual found', 'Widen the window or pick a focus.'));
+  body.appendChild(findingsCard);
+  const detail = h('div', { class: 'card hidden', style: { marginBottom: '14px' } });
+  const tl = IncidentTimeline(d, {
+    onZoom: (a, b) => go('incident', null, { at: Math.round((a + b) / 2), win: Math.max(60000, Math.round((b - a) / 2)), door: d.door || '', device: d.device || '' }),
+    onPick: item => {
+      detail.classList.remove('hidden'); clear(detail);
+      const ts = item.ts || (item.ev && item.ev.ts);
+      const w0 = ts - 60000, w1 = ts + (item.span || 0) + 60000;
+      if (item.type === 'activity') {
+        append(detail, [h('h3', null, `${item.device.name} at ${fmtTs(ts).slice(11)}`),
+          h('div', { class: 'row', style: { marginTop: '8px' } }, h('a', { class: 'btn small', href: hashFor('device', item.device.id, { from: ts, to: ts + item.span }) }, 'Its log lines in this slice'),
+            h('a', { class: 'btn small', href: hashFor('logs', null, { from: w0, to: w1 }) }, 'All logs ± 1 min'))]);
+      } else {
+        const e = item.ev;
+        append(detail, [h('div', { class: 'row' }, item.type === 'status' ? h('b', null, (e.device || {}).name || e.extra.name) : evBadge(e), h('b', null, item.type === 'status' ? e.detail : evMain(e)), h('span', { class: 'muted' }, fmtTs(e.ts))),
+          e.extra && e.extra.resolved ? h('div', { class: 'muted', style: { marginTop: '4px' } }, e.extra.resolved) : null,
+          h('div', { class: 'row', style: { marginTop: '8px' } },
+            h('a', { class: 'btn small', href: hashFor('access', null, { at: e.ts, win: 60000 }) }, 'Doors & gates ± 1 min'),
+            h('a', { class: 'btn small', href: hashFor('logs', null, { from: w0, to: w1 }) }, 'All logs ± 1 min'),
+            e.device ? h('a', { class: 'btn small', href: hashFor('device', e.device.id, { from: w0, to: w1 }) }, 'Device logs ± 1 min') : null)]);
+      }
+    } });
+  S.cleanup.push(() => tl.destroy());
+  body.appendChild(h('div', { class: 'card', style: { marginBottom: '14px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Timeline'),
+    h('span', { class: 'muted', style: { fontSize: '12px' } }, 'hover for details · click a mark to dig in · drag to zoom')), tl.el));
+  body.appendChild(detail);
+  const section = (title, sub, content) => h('div', { class: 'card', style: { marginBottom: '14px' } }, h('h2', null, title), sub ? h('div', { class: 'muted', style: { fontSize: '12.5px', margin: '2px 0 8px' } }, sub) : null, content);
+  if (d.gate) {
+    const g = d.gate;
+    body.appendChild(section('Gate decisions and what the hub did', g.normal ? `Normally ${Math.round(100 * g.normal.ratio)} % of granted entries here make the hub pulse a relay.` : null,
+      g.decisions.length ? h('table', { class: 'tbl' }, h('tbody', null, g.decisions.map(e => h('tr', { class: e.no_effect ? 'row-bad' : '' },
+        h('td', { class: 'num nowrap muted' }, fmtTs(e.ts).slice(11)), h('td', null, evBadge(e)), h('td', null, h('b', null, evMain(e)), evSub(e)),
+        h('td', { class: 'nowrap' }, !e.relay_known ? h('span', { class: 'faint' }, 'relay history not in bundle') : e.effect_count ? `✓ ${e.effect_count} relay pulse${e.effect_count > 1 ? 's' : ''}`
+          : e.already_open != null ? h('span', { class: 'muted', title: 'No pulse of its own: the door/gate had just been opened by another trigger (exit button after a badge, plate re-read in the cool-down…)' },
+            e.already_open >= 0 ? `already opened ${Math.round(e.already_open / 1000)} s before` : 'opened by a simultaneous trigger')
+          : e.result === 'granted' ? h('b', { class: 'deny-reason' }, '✕ no relay pulse') : '—'))))) : h('div', { class: 'muted' }, 'No access decision in this window.')));
+  }
+  const st = d.statuses.filter(x => x.focus || !d.devices.length);
+  if (st.length) body.appendChild(section('Connection & firmware status', 'What the Access controller reported about each device. Hubs that share a name are matched to the right one from their attached devices.',
+    h('table', { class: 'tbl' }, h('tbody', null, st.map(e => h('tr', null, h('td', { class: 'num nowrap muted' }, fmtTs(e.ts).slice(11)),
+      h('td', null, e.device ? devLink(e.device) : h('span', null, e.extra.name, h('span', { class: 'faint' }, ' (ambiguous)'))), h('td', { class: e.method === 'bad' ? 'deny-reason' : '' }, e.detail),
+      h('td', { class: 'faint', style: { fontSize: '12px' } }, e.extra.resolved || '')))))));
+  if (d.device_events.length) body.appendChild(section('Warnings, errors and state changes mentioning these devices', `${d.device_events.length} log lines — click one to open it in its file.`,
+    h('div', { class: 'ev-list' }, d.device_events.slice(0, 200).map(r0 => h('a', { class: 'ev-line', href: hashFor('files', r0.file_id, { line: r0.line }) },
+      h('span', { class: 'num muted' }, fmtTs(r0.ts).slice(11)), levelBadge(r0.level, r0.flags), h('span', { class: 'faint nowrap' }, (S.meta.devices.find(x => x.id === r0.for_device) || {}).name || ''),
+      h('span', { class: 'mono ev-txt' }, r0.text))))));
+  if (d.spikes.length) body.appendChild(section('Unusual activity elsewhere', 'Sources with far more warnings or errors in this window than in the hours before it.',
+    h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Source'), h('th', { class: 'r' }, 'In window'), h('th', { class: 'r' }, 'Usual'), h('th', { class: 'r' }, 'Ratio'))),
+      h('tbody', null, d.spikes.map(sp => h('tr', { class: 'click', onclick: () => go('logs', null, { srcs: sp.src, from: d.from, to: d.to, levels: sp.level === 'errors' ? '6,7' : '5' }) },
+        h('td', null, h('span', { class: 'app-tag' }, appLabel(sp.app)), ' ', sp.source), h('td', { class: 'r num' }, `${fmtN(sp.count)} ${sp.level}`),
+        h('td', { class: 'r num muted' }, sp.expected), h('td', { class: 'r num' }, sp.ratio ? sp.ratio + '×' : 'new')))))));
+  if (d.patterns.length) body.appendChild(section('Error patterns seen for the first time', 'Messages (numbers and IDs folded) whose first appearance in the bundle falls in this window.',
+    h('table', { class: 'tbl' }, h('tbody', null, d.patterns.map(pt => h('tr', null, h('td', { class: 'num nowrap muted' }, fmtTs(pt.first_ts).slice(11)), h('td', null, levelBadge(pt.level, 0)),
+      h('td', null, h('div', { class: 'mono sig-tmpl' }, pt.template), h('div', { class: 'faint', style: { fontSize: '11.5px' } }, pt.source)), h('td', { class: 'r num' }, fmtN(pt.n))))))));
+  if (d.system.lines.length || d.system.reboots.length) body.appendChild(section('System events', 'Service restarts, link changes, memory pressure and reboots on the console.',
+    h('div', { class: 'ev-list' }, d.system.reboots.map(rb => h('div', { class: 'ev-line' }, h('span', { class: 'num muted' }, fmtTs(rb.ts).slice(11)), h('b', null, rb.kind), h('span', null, rb.text))),
+      d.system.lines.map(r0 => h('a', { class: 'ev-line', href: hashFor('files', r0.file_id, { line: r0.line }) }, h('span', { class: 'num muted' }, fmtTs(r0.ts).slice(11)), levelBadge(r0.level, r0.flags), h('span', { class: 'mono ev-txt' }, r0.text))))));
+  if (d.other_doors.length) body.appendChild(section('All doors & gates in this window', null,
+    h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Door / gate'), h('th', { class: 'r' }, 'Granted'), h('th', { class: 'r' }, 'Denied'), h('th', { class: 'r' }, 'Relay pulses'), h('th', null, 'Last event'))),
+      h('tbody', null, d.other_doors.map(o => h('tr', { class: 'click' + (o.door === d.door ? ' row-focus' : ''), onclick: () => go('access', null, { door: o.door, from: d.from, to: d.to }) },
+        h('td', null, o.door), h('td', { class: 'r num' }, o.granted), h('td', { class: 'r num' }, o.denied), h('td', { class: 'r num' }, o.pulses), h('td', { class: 'num muted' }, fmtTs(o.last).slice(11))))))));
+};
 
 VIEWS.updates = async (main) => {
   const v = h('div', { class: 'view', style: { maxWidth: '900px' } });

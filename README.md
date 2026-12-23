@@ -93,6 +93,7 @@ support files are never modified.
 | **Device page** | Timeline of every log line that mentions the device (MAC in any notation, Protect/Access IDs, IP, optionally names), merged with the device's own support file; its files, recurring errors and raw properties |
 | **Log search** | Full-text search over every record on one timeline: time range, severity, source, file and device filters, a zoomable histogram, surrounding lines for any record |
 | **Doors & gates** | Who was let in or refused, how (plate, card, PIN, face, app, exit button, remote) and where — with what the hubs did about it: unlock commands, gate operator / lock / AUX relay pulses, sensors, buttons, intercom calls and camera automations. Type a time to see what happened around it; click an event for its raw log lines and its whole cause → effect chain |
+| **Incidents** | Say when something went wrong (and which gate or device): findings first — gates that granted entry but did not move, devices that dropped off or went silent, firmware updates, error bursts, first-seen error patterns, console restarts — then a swimlane timeline of decisions, relays, connection status and device activity. Also lists moments worth a look found automatically |
 | **Insights** | Recurring errors grouped by message pattern (numbers, MACs, IPs and IDs folded together) with a 30-day trend; every crash, panic and stack dump |
 | **Files** | Everything in the bundle with archives opened in place: a virtual-scrolling viewer for million-line logs, JSON tree, hex view, find-in-file, download |
 

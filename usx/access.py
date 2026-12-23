@@ -24,8 +24,8 @@ from collections import Counter, defaultdict
 
 from . import formats as F
 
-ACCESS_VERSION = '12'
-KINDS = ['access', 'output', 'input', 'unlock', 'lock', 'call', 'automation']
+ACCESS_VERSION = '17'
+KINDS = ['access', 'output', 'input', 'unlock', 'lock', 'call', 'automation', 'status']
 KIND_LABELS = {'access': 'Access decisions', 'output': 'Relays (gate / lock / AUX)', 'input': 'Sensors & buttons',
                'unlock': 'Unlock commands', 'lock': 'Lock state', 'call': 'Intercom calls', 'automation': 'Automations'}
 METHOD_LABELS = {
@@ -51,6 +51,14 @@ _AUTO_OK = re.compile(r'Automation executed successfully alarm_id="([0-9a-f-]+)"
 _AUTO_FAIL = re.compile(r'Automation execution failed alarm_id="([0-9a-f-]+)" failed=\[(.*?)\]')
 _AUTO_ACTFAIL = re.compile(r'Failed to execute automation action alarm_id="([0-9a-f-]+)" action_id=(\S+)(?: status=(\d+))?(?: url=(\S+))?')
 _AUTO_SEEN = re.compile(r'Processed automation events source=(\w+) event_ids=\[(.*?)\].*?matched=(\d+)')
+_STATUS = re.compile(r'StatusChange (.+?): (\w+) ==> (\w+)')
+ROUTINE_STATES = {'provisioning', 'managed_connected', 'checking_upgrade'}
+BAD_STATES = {'managed_not_connected', 'managed_offline', 'offline', 'not_connected', 'disconnected'}
+STATE_LABELS = {'managed_connected': 'connected', 'managed_not_connected': 'not connected', 'managed_offline': 'offline',
+                'offline': 'offline', 'managed_by_others_online': 'managed by another console',
+                'provisioning': 'provisioning', 'checking_upgrade': 'checking for update', 'upgrading': 'updating',
+                'adopting': 'adopting', 'rebooting': 'rebooting', 'not_connected': 'not connected',
+                'installing_upgrade': 'installing firmware update'}
 _UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 
 
@@ -108,7 +116,12 @@ class Context:
                     self.people[v['id']] = {'name': name, 'type': 'visitor'}
 
     def _devices(self):
+        self.dev_by_name: dict[str, list[int]] = defaultdict(list)
         for d in self.b.devices.values():
+            an = (d['info'].get('facets', {}).get('access') or {}).get('name')
+            for nm in {an, d['name']} - {None, ''}:
+                if d['id'] not in self.dev_by_name[nm]:
+                    self.dev_by_name[nm].append(d['id'])
             keys = [d['mac']] + list(d['info'].get('extra_macs', []))
             keys += [v for v in d['info'].get('ids', {}).values() if isinstance(v, str)]
             for k in keys:
@@ -234,6 +247,7 @@ class Builder:
     def __init__(self, bundle):
         self.b = bundle
         self.ctx = Context(bundle)
+        self._status_occ: dict = {}
         self.events: list[dict] = []
         self.seen: set = set()
         self.snapshots: list[tuple] = []
@@ -303,16 +317,97 @@ class Builder:
                     m = _LOCKSYNC.search(text)
                     if m:
                         self.locks.append((ts, m.group(1), f['id'], line))
+                elif 'StatusChange' in text:
+                    self.status(f, line, ts, text)
                 elif 'doorbell' in text:
                     self.doorbell(f, line, ts, text)
                 elif 'utomation' in text:
                     self.automation(f, line, ts, text)
         self.io_transitions()
+        self.resolve_status()
         self.lock_changes()
         self.finish_calls()
         self.correlate()
         self.events.sort(key=lambda e: (e['ts'], KINDS.index(e['kind'])))
         return self.events
+
+    # -- device status (Access controller's view of each device) -------------
+    def status(self, f, line, ts, text):
+        m = _STATUS.search(text.split('\n', 1)[0])
+        if not m:
+            return
+        name, frm, to = m.group(1).strip(), m.group(2), m.group(3)
+        if frm in ROUTINE_STATES and to in ROUTINE_STATES:
+            return                       # config sync cycling, every few seconds on every device
+        key = (f['id'], ts // 1000, m.group(0))
+        occ = self._status_occ.get(key, 0)
+        self._status_occ[key] = occ + 1
+        cands = self.ctx.dev_by_name.get(name, [])
+        self.add({'ts': ts, 'kind': 'status', 'result': STATE_LABELS.get(to, to), 'channel': None,
+                  'method': 'bad' if to in BAD_STATES else ('recovered' if frm in BAD_STATES else
+                                                             'upgrade' if 'upgrade' in to else 'other'),
+                  'device_id': cands[0] if len(cands) == 1 else None, 'door': None, 'location_id': None,
+                  'person': None, 'detail': f'{STATE_LABELS.get(frm, frm)} → {STATE_LABELS.get(to, to)}',
+                  'extra': {'name': name, 'from': frm, 'to': to, 'candidates': cands},
+                  'file_id': f['id'], 'line': line}, dedupe_key=('status', ts // 1000, m.group(0), occ))
+
+    def resolve_status(self):
+        """Hubs often share a name ("UA Hub Gate"). Work out which one a status line was about: when every hub of
+        that name logged the same change it was all of them; otherwise the hub whose attached reader or intercom
+        changed state within 10 s is the one."""
+        evs = [e for e in self.events if e['kind'] == 'status']
+        hub_of = {}
+        for d in self.b.devices.values():
+            hd = self.ctx.device(d['info'].get('hub_id'))
+            if hd and hd != d['id']:
+                hub_of[d['id']] = hd
+        cls = lambda e: e['method'] if e['method'] in ('bad', 'recovered', 'upgrade') else 'other'
+        groups = defaultdict(list)
+        for e in evs:
+            if e['device_id'] is None and len(e['extra']['candidates']) > 1:
+                x = e['extra']
+                groups[(e['ts'] // 1000, x['name'], x['from'], x['to'])].append(e)
+        for items in groups.values():
+            cands = items[0]['extra']['candidates']
+            if len(items) >= len(cands):
+                for e, c in zip(items, cands):
+                    e['device_id'] = c
+                    e['extra']['resolved'] = 'every device with this name logged the same change'
+                continue
+            votes = Counter()
+            who = {}
+            for o in evs:
+                if o['device_id'] and abs(o['ts'] - items[0]['ts']) <= 10_000 and cls(o) == cls(items[0]):
+                    h = hub_of.get(o['device_id'])
+                    if h in cands:
+                        votes[h] += 1
+                        who[h] = o['device_id']
+            if votes:
+                best = votes.most_common(1)[0][0]
+                taken = {best}
+                items[0]['device_id'] = best
+                dev = self.b.devices.get(who[best]) or {}
+                items[0]['extra']['resolved'] = f"inferred: {dev.get('name', 'an attached device')} changed state at the same time"
+                for e in items[1:]:
+                    rest = [c for c in cands if c not in taken]
+                    if rest:
+                        e['device_id'] = rest[0]
+                        taken.add(rest[0])
+        # follow-up lines of the same outage: the hub whose last known state is this line's "from" state
+        state: dict[int, str] = {}
+        for e in sorted(evs, key=lambda x: x['ts']):
+            x = e['extra']
+            if e['device_id'] is not None:
+                state[e['device_id']] = x['to']
+                continue
+            cands = x['candidates']
+            if len(cands) < 2:
+                continue
+            match = [c for c in cands if state.get(c, 'managed_connected') == x['from']]
+            if len(match) == 1:
+                e['device_id'] = match[0]
+                x['resolved'] = 'inferred: continues that hub\'s previous state change'
+                state[match[0]] = x['to']
 
     # -- access decisions -------------------------------------------------
     def access(self, f, line, ts, text):
@@ -592,29 +687,54 @@ class Builder:
                         and str(g.get('method') or '').startswith(('REMOTE', 'MOBILE')):
                     g['cause'] = c
                     c.setdefault('effects', []).append(g)
+        # each relay pulse belongs to the NEAREST trigger before it (a pulse fires 0-1 s after its cause), so two
+        # triggers a second apart each get their own pulses instead of the first one taking both
+        eligible = []
         for c in causes:
             if c.get('cause') is not None and c['kind'] in ('unlock', 'input'):
                 continue
             hub = c.get('hub') or door_hub.get(c.get('location_id'))
-            if not hub:
+            if hub:
+                eligible.append((hub, c))
+        by_hub_causes = defaultdict(list)
+        for hub, c in eligible:
+            by_hub_causes[hub].append(c)
+        for hub, outs in by_hub.items():
+            cs = by_hub_causes.get(hub, [])
+            if not cs:
                 continue
-            fired = []
-            for o in by_hub.get(hub, []):
-                if o['ts'] < c['ts'] - 1500:
-                    continue
-                if o['ts'] > c['ts'] + 2500:          # pulses 0-1 s after their cause; later ones stay unexplained
-                    break
-                if o.get('cause') is not None:
-                    continue
-                if c.get('location_id') and o.get('location_id') and o['location_id'] != c['location_id']:
-                    continue
-                o['cause'] = c
-                fired.append(o)
-            if fired:
-                c.setdefault('effects', []).extend(fired)
-                for o in fired:
-                    if not o.get('door') and c.get('door'):
-                        o['door'], o['location_id'] = c['door'], c.get('location_id')
+            for o in outs:
+                best, best_key = None, None
+                for c in cs:
+                    dt = o['ts'] - c['ts']
+                    if dt < -1500 or dt > 2500:
+                        continue
+                    if c.get('location_id') and o.get('location_id') and o['location_id'] != c['location_id']:
+                        continue
+                    # prefer a cause at or before the pulse, then the closest one, then the later one
+                    key = (0 if dt >= 0 else 1, abs(dt), -c['ts'])
+                    if best_key is None or key < best_key:
+                        best, best_key = c, key
+                if best is not None:
+                    o['cause'] = best
+                    best.setdefault('effects', []).append(o)
+                    if not o.get('door') and best.get('door'):
+                        o['door'], o['location_id'] = best['door'], best.get('location_id')
+        # a grant with no pulse of its own is normal when the door/gate pulsed just before (exit button after a badge,
+        # plate re-read inside the LPR cool-down, two credentials at once): remember how close that pulse was
+        pulses_by_door = defaultdict(list)
+        for o in outputs:
+            pulses_by_door[o.get('door') or o.get('hub')].append(o['ts'])
+        for g in grants:
+            if any(x['kind'] == 'output' for x in g.get('effects', [])):
+                continue
+            near = None
+            for t in pulses_by_door.get(g.get('door') or g.get('hub'), []):
+                dt = g['ts'] - t
+                if -3000 <= dt <= 30_000 and (near is None or abs(dt) < abs(near)):
+                    near = dt
+            if near is not None:
+                g.setdefault('extra', {})['near_pulse_ms'] = near
 
 
 # ---------------------------------------------------------------------- storage
@@ -688,6 +808,7 @@ def ensure(bundle, log=lambda *a: None) -> str | None:
 
 # ---------------------------------------------------------------------- queries
 CHIPS = {
+    'status': ("kind='status'", 'Device status'),
     'granted': ("kind='access' AND result='granted'", 'Granted'),
     'denied': ("kind='access' AND result='denied'", 'Denied'),
     'output': ("kind='output'", 'Relays'),
